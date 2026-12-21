@@ -1,0 +1,93 @@
+import type { Database } from "@/types/database.types";
+
+export type ProjectCategory = Database["public"]["Enums"]["project_category"];
+export type ProjectStatus = Database["public"]["Enums"]["project_status"];
+export type ServiceGroup = Database["public"]["Enums"]["service_group"];
+
+export type TeamMemberRow = Database["public"]["Tables"]["team_members"]["Row"];
+export type ProjectRow = Database["public"]["Tables"]["projects"]["Row"];
+export type ServiceRow = Database["public"]["Tables"]["services"]["Row"];
+export type ContactMessageRow = Database["public"]["Tables"]["contact_messages"]["Row"];
+export type ProjectMediaRow = Database["public"]["Tables"]["project_media"]["Row"];
+
+export interface ProjectLink {
+  label: string;
+  url: string;
+}
+
+export interface ProjectWithDetails extends ProjectRow {
+  tech: string[];
+  linksList: ProjectLink[];
+  members: Pick<TeamMemberRow, "id" | "slug" | "name" | "role" | "photo_path">[];
+  media: ProjectMediaRow[];
+}
+
+export interface TeamMemberWithProjects extends TeamMemberRow {
+  projects: Pick<ProjectRow, "id" | "slug" | "title" | "category" | "status" | "year" | "progress">[];
+}
+
+export interface HeroSettings {
+  headline: string;
+  description: string;
+}
+
+export interface AboutSettings {
+  founded_year: number;
+  paragraphs: string[];
+}
+
+export interface ContactSettings {
+  email: string;
+  phone: string;
+  location: string;
+  address: string;
+  maps_url: string | null;
+  response_time: string;
+}
+
+export interface SocialSettings {
+  instagram: string | null;
+  linkedin: string | null;
+  github: string | null;
+  itch: string | null;
+  youtube: string | null;
+}
+
+export interface SiteImagesSettings {
+  hero_path: string | null;
+  hero_alt: string;
+  about_primary_path: string | null;
+  about_primary_alt: string;
+  about_secondary_path: string | null;
+  about_secondary_alt: string;
+  services_game_path: string | null;
+  services_game_alt: string;
+  services_software_path: string | null;
+  services_software_alt: string;
+  footer_band_path: string | null;
+  footer_band_alt: string;
+}
+
+export interface SiteSettingsBundle {
+  hero: HeroSettings;
+  about: AboutSettings;
+  contact: ContactSettings;
+  social: SocialSettings;
+  images: SiteImagesSettings;
+}
+
+export type FundingProgramRow = Database["public"]["Tables"]["funding_programs"]["Row"];
+export type FundingBudgetItemRow = Database["public"]["Tables"]["funding_budget_items"]["Row"];
+export type FundingMilestoneRow = Database["public"]["Tables"]["funding_milestones"]["Row"];
+export type FundingDeliverableRow = Database["public"]["Tables"]["funding_deliverables"]["Row"];
+export type FundingUpdateRow = Database["public"]["Tables"]["funding_updates"]["Row"];
+export type FundingDocumentRow = Database["public"]["Tables"]["funding_documents"]["Row"];
+
+export interface FundingBundle {
+  program: FundingProgramRow | null;
+  budgetItems: FundingBudgetItemRow[];
+  milestones: FundingMilestoneRow[];
+  deliverables: FundingDeliverableRow[];
+  updates: FundingUpdateRow[];
+  documents: FundingDocumentRow[];
+}

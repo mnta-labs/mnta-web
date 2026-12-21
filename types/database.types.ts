@@ -1,0 +1,655 @@
+// File ini mengikuti format keluaran `supabase gen types typescript`.
+// Regenerasi setelah mengubah skema: `pnpm db:types` (butuh `supabase link`).
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "13.0.5";
+  };
+  public: {
+    Tables: {
+      admin_users: {
+        Row: {
+          created_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      contact_messages: {
+        Row: {
+          created_at: string;
+          email: string;
+          id: string;
+          ip_hash: string | null;
+          is_read: boolean;
+          message: string;
+          name: string;
+        };
+        Insert: {
+          created_at?: string;
+          email: string;
+          id?: string;
+          ip_hash?: string | null;
+          is_read?: boolean;
+          message: string;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string;
+          id?: string;
+          ip_hash?: string | null;
+          is_read?: boolean;
+          message?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
+      project_media: {
+        Row: {
+          caption: string | null;
+          id: string;
+          path: string;
+          project_id: string;
+          sort_order: number;
+        };
+        Insert: {
+          caption?: string | null;
+          id?: string;
+          path: string;
+          project_id: string;
+          sort_order?: number;
+        };
+        Update: {
+          caption?: string | null;
+          id?: string;
+          path?: string;
+          project_id?: string;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_media_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      project_members: {
+        Row: {
+          member_id: string;
+          project_id: string;
+        };
+        Insert: {
+          member_id: string;
+          project_id: string;
+        };
+        Update: {
+          member_id?: string;
+          project_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_members_member_id_fkey";
+            columns: ["member_id"];
+            isOneToOne: false;
+            referencedRelation: "team_members";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_members_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      project_tech: {
+        Row: {
+          id: string;
+          label: string;
+          project_id: string;
+        };
+        Insert: {
+          id?: string;
+          label: string;
+          project_id: string;
+        };
+        Update: {
+          id?: string;
+          label?: string;
+          project_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_tech_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      projects: {
+        Row: {
+          category: Database["public"]["Enums"]["project_category"];
+          created_at: string;
+          description: string;
+          id: string;
+          is_published: boolean;
+          links: Json;
+          progress: number;
+          slug: string;
+          sort_order: number;
+          status: Database["public"]["Enums"]["project_status"];
+          summary: string;
+          thumbnail_path: string | null;
+          title: string;
+          year: number;
+        };
+        Insert: {
+          category: Database["public"]["Enums"]["project_category"];
+          created_at?: string;
+          description?: string;
+          id?: string;
+          is_published?: boolean;
+          links?: Json;
+          progress?: number;
+          slug: string;
+          sort_order?: number;
+          status?: Database["public"]["Enums"]["project_status"];
+          summary?: string;
+          thumbnail_path?: string | null;
+          title: string;
+          year: number;
+        };
+        Update: {
+          category?: Database["public"]["Enums"]["project_category"];
+          created_at?: string;
+          description?: string;
+          id?: string;
+          is_published?: boolean;
+          links?: Json;
+          progress?: number;
+          slug?: string;
+          sort_order?: number;
+          status?: Database["public"]["Enums"]["project_status"];
+          summary?: string;
+          thumbnail_path?: string | null;
+          title?: string;
+          year?: number;
+        };
+        Relationships: [];
+      };
+      services: {
+        Row: {
+          description: string;
+          group: Database["public"]["Enums"]["service_group"];
+          id: string;
+          sort_order: number;
+          title: string;
+        };
+        Insert: {
+          description?: string;
+          group: Database["public"]["Enums"]["service_group"];
+          id?: string;
+          sort_order?: number;
+          title: string;
+        };
+        Update: {
+          description?: string;
+          group?: Database["public"]["Enums"]["service_group"];
+          id?: string;
+          sort_order?: number;
+          title?: string;
+        };
+        Relationships: [];
+      };
+      funding_budget_items: {
+        Row: {
+          category: string;
+          id: string;
+          is_public: boolean;
+          planned_idr: number;
+          program_id: string;
+          sort_order: number;
+          used_idr: number;
+        };
+        Insert: {
+          category: string;
+          id?: string;
+          is_public?: boolean;
+          planned_idr?: number;
+          program_id: string;
+          sort_order?: number;
+          used_idr?: number;
+        };
+        Update: {
+          category?: string;
+          id?: string;
+          is_public?: boolean;
+          planned_idr?: number;
+          program_id?: string;
+          sort_order?: number;
+          used_idr?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "funding_budget_items_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "funding_programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      funding_deliverables: {
+        Row: {
+          id: string;
+          is_public: boolean;
+          program_id: string;
+          sort_order: number;
+          status: string;
+          title: string;
+          url: string | null;
+        };
+        Insert: {
+          id?: string;
+          is_public?: boolean;
+          program_id: string;
+          sort_order?: number;
+          status?: string;
+          title: string;
+          url?: string | null;
+        };
+        Update: {
+          id?: string;
+          is_public?: boolean;
+          program_id?: string;
+          sort_order?: number;
+          status?: string;
+          title?: string;
+          url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "funding_deliverables_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "funding_programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      funding_documents: {
+        Row: {
+          file_path: string;
+          file_size_bytes: number;
+          id: string;
+          is_public: boolean;
+          program_id: string;
+          published_at: string;
+          title: string;
+        };
+        Insert: {
+          file_path: string;
+          file_size_bytes?: number;
+          id?: string;
+          is_public?: boolean;
+          program_id: string;
+          published_at?: string;
+          title: string;
+        };
+        Update: {
+          file_path?: string;
+          file_size_bytes?: number;
+          id?: string;
+          is_public?: boolean;
+          program_id?: string;
+          published_at?: string;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "funding_documents_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "funding_programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      funding_milestones: {
+        Row: {
+          description: string;
+          id: string;
+          is_public: boolean;
+          program_id: string;
+          progress: number;
+          sort_order: number;
+          status: Database["public"]["Enums"]["funding_milestone_status"];
+          target_date: string;
+          title: string;
+        };
+        Insert: {
+          description?: string;
+          id?: string;
+          is_public?: boolean;
+          program_id: string;
+          progress?: number;
+          sort_order?: number;
+          status?: Database["public"]["Enums"]["funding_milestone_status"];
+          target_date: string;
+          title: string;
+        };
+        Update: {
+          description?: string;
+          id?: string;
+          is_public?: boolean;
+          program_id?: string;
+          progress?: number;
+          sort_order?: number;
+          status?: Database["public"]["Enums"]["funding_milestone_status"];
+          target_date?: string;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "funding_milestones_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "funding_programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      funding_programs: {
+        Row: {
+          end_date: string;
+          funder_name: string;
+          hero_image_alt: string;
+          hero_image_path: string | null;
+          id: string;
+          is_public: boolean;
+          program_name: string;
+          project_name: string;
+          start_date: string;
+          summary: string;
+          total_budget_idr: number;
+          updated_at: string;
+        };
+        Insert: {
+          end_date: string;
+          funder_name: string;
+          hero_image_alt?: string;
+          hero_image_path?: string | null;
+          id?: string;
+          is_public?: boolean;
+          program_name: string;
+          project_name: string;
+          start_date: string;
+          summary?: string;
+          total_budget_idr?: number;
+          updated_at?: string;
+        };
+        Update: {
+          end_date?: string;
+          funder_name?: string;
+          hero_image_alt?: string;
+          hero_image_path?: string | null;
+          id?: string;
+          is_public?: boolean;
+          program_name?: string;
+          project_name?: string;
+          start_date?: string;
+          summary?: string;
+          total_budget_idr?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      funding_updates: {
+        Row: {
+          body: string;
+          id: string;
+          is_public: boolean;
+          photo_paths: string[];
+          program_id: string;
+          published_at: string;
+          title: string;
+        };
+        Insert: {
+          body: string;
+          id?: string;
+          is_public?: boolean;
+          photo_paths?: string[];
+          program_id: string;
+          published_at?: string;
+          title: string;
+        };
+        Update: {
+          body?: string;
+          id?: string;
+          is_public?: boolean;
+          photo_paths?: string[];
+          program_id?: string;
+          published_at?: string;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "funding_updates_program_id_fkey";
+            columns: ["program_id"];
+            isOneToOne: false;
+            referencedRelation: "funding_programs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      site_settings: {
+        Row: {
+          key: string;
+          value: Json;
+        };
+        Insert: {
+          key: string;
+          value?: Json;
+        };
+        Update: {
+          key?: string;
+          value?: Json;
+        };
+        Relationships: [];
+      };
+      team_members: {
+        Row: {
+          bio: string | null;
+          created_at: string;
+          github_url: string | null;
+          id: string;
+          instagram_url: string | null;
+          is_active: boolean;
+          linkedin_url: string | null;
+          name: string;
+          photo_path: string | null;
+          role: string;
+          slug: string;
+          sort_order: number;
+        };
+        Insert: {
+          bio?: string | null;
+          created_at?: string;
+          github_url?: string | null;
+          id?: string;
+          instagram_url?: string | null;
+          is_active?: boolean;
+          linkedin_url?: string | null;
+          name: string;
+          photo_path?: string | null;
+          role: string;
+          slug: string;
+          sort_order?: number;
+        };
+        Update: {
+          bio?: string | null;
+          created_at?: string;
+          github_url?: string | null;
+          id?: string;
+          instagram_url?: string | null;
+          is_active?: boolean;
+          linkedin_url?: string | null;
+          name?: string;
+          photo_path?: string | null;
+          role?: string;
+          slug?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      contact_recent_count: {
+        Args: { p_ip_hash: string; p_minutes?: number };
+        Returns: number;
+      };
+      is_admin: {
+        Args: never;
+        Returns: boolean;
+      };
+    };
+    Enums: {
+      funding_milestone_status: "planned" | "in_progress" | "completed";
+      project_category: "game" | "software";
+      project_status: "ongoing" | "completed";
+      service_group: "game" | "software";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals;
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export const Constants = {
+  public: {
+    Enums: {
+      project_category: ["game", "software"],
+      project_status: ["ongoing", "completed"],
+      service_group: ["game", "software"],
+    },
+  },
+} as const;
