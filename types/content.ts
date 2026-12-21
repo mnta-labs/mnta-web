@@ -99,3 +99,4 @@ export type IssuePriority = Database["public"]["Enums"]["issue_priority"];
 export type WorkspaceUserRow = Database["public"]["Tables"]["workspace_users"]["Row"];
 export type ProjectIssueRow = Database["public"]["Tables"]["project_issues"]["Row"];
 export type IssueCommentRow = Database["public"]["Tables"]["issue_comments"]["Row"];
+export type ProjectDocumentRow = Database["public"]["Tables"]["project_documents"]["Row"];

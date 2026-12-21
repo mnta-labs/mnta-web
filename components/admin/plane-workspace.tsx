@@ -8,8 +8,10 @@ import {
   Circle,
   Clock,
   ExternalLink,
+  FileText,
   Landmark,
   LayoutGrid,
+  Link2,
   List,
   MessageSquare,
   Milestone,
@@ -17,6 +19,7 @@ import {
   Plus,
   Send,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
@@ -25,7 +28,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   addIssueCommentAction,
+  createProjectDocumentAction,
+  deleteProjectDocumentAction,
   deleteProjectIssueAction,
+  getR2DownloadUrlAction,
+  getR2UploadUrlAction,
   linkFundingProgramToProjectAction,
   syncMilestoneProgressAction,
   updateIssueStateAction,
@@ -46,6 +53,7 @@ import type {
   IssueCommentRow,
   IssuePriority,
   IssueState,
+  ProjectDocumentRow,
   ProjectIssueRow,
   ProjectRow,
   WorkspaceRole,
@@ -64,9 +72,11 @@ interface PlaneWorkspaceProps {
   deliverables: FundingDeliverableRow[];
   updates: FundingUpdateRow[];
   budgetItems: FundingBudgetItemRow[];
+  initialDocuments: ProjectDocumentRow[];
+  r2Enabled: boolean;
 }
 
-type WorkspaceTab = "board" | "list" | "milestones" | "funding";
+type WorkspaceTab = "board" | "list" | "milestones" | "funding" | "documents";
 
 const ISSUE_STATES: { id: IssueState; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "backlog", label: "Backlog", icon: Circle },
@@ -105,6 +115,8 @@ export function PlaneWorkspace({
   deliverables,
   updates,
   budgetItems,
+  initialDocuments,
+  r2Enabled,
 }: PlaneWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("board");
   const [isPending, startTransition] = useTransition();
@@ -133,6 +145,19 @@ export function PlaneWorkspace({
   // Quick Funding Update draft
   const [updateTitle, setUpdateTitle] = useState("");
   const [updateBody, setUpdateBody] = useState("");
+
+  // Documents & Files vault
+  const [docCategoryFilter, setDocCategoryFilter] = useState<string>("all");
+  const [docMode, setDocMode] = useState<"external_link" | "r2">("external_link");
+  const [docTitle, setDocTitle] = useState("");
+  const [docCategory, setDocCategory] = useState<
+    "gdd" | "design" | "build" | "legal_funding" | "reference" | "general"
+  >("gdd");
+  const [docUrl, setDocUrl] = useState("");
+  const [docSizeLabel, setDocSizeLabel] = useState("");
+  const [docNotes, setDocNotes] = useState("");
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [docUploading, setDocUploading] = useState(false);
 
   const isPmOrAdmin = currentUser.role === "admin" || currentUser.role === "pm";
   const projectKey = project.project_key || project.slug.slice(0, 3).toUpperCase();
@@ -270,6 +295,89 @@ export function PlaneWorkspace({
   const totalBudgetPlanned = budgetItems.reduce((sum, b) => sum + b.planned_idr, 0);
   const totalBudgetUsed = budgetItems.reduce((sum, b) => sum + b.used_idr, 0);
 
+  async function handleSaveDocument(e: React.FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (docMode === "r2") {
+      if (!docFile) {
+        setFeedback({ ok: false, text: "Select a file to upload to Cloudflare R2." });
+        return;
+      }
+      setDocUploading(true);
+      try {
+        const presign = await getR2UploadUrlAction(project.id, docFile.name);
+        if (!presign.ok || !presign.uploadUrl || !presign.objectKey) {
+          setFeedback({ ok: false, text: presign.message ?? "Failed to get upload URL." });
+          return;
+        }
+        const putRes = await fetch(presign.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": docFile.type || "application/octet-stream" },
+          body: docFile,
+        });
+        if (!putRes.ok) {
+          setFeedback({ ok: false, text: `R2 upload failed (${putRes.status}).` });
+          return;
+        }
+        const sizeMb =
+          docFile.size >= 1024 * 1024
+            ? `${(docFile.size / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(docFile.size / 1024))} KB`;
+
+        const res = await createProjectDocumentAction({
+          project_id: project.id,
+          project_slug: project.slug,
+          title: docTitle || docFile.name,
+          category: docCategory,
+          storage_provider: "r2",
+          url: presign.objectKey,
+          file_size_label: docSizeLabel || sizeMb,
+          notes: docNotes,
+        });
+        setFeedback({ ok: res.ok, text: res.message });
+        if (res.ok) {
+          setDocTitle("");
+          setDocFile(null);
+          setDocSizeLabel("");
+          setDocNotes("");
+        }
+      } finally {
+        setDocUploading(false);
+      }
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await createProjectDocumentAction({
+        project_id: project.id,
+        project_slug: project.slug,
+        title: docTitle,
+        category: docCategory,
+        storage_provider: "external_link",
+        url: docUrl,
+        file_size_label: docSizeLabel || null,
+        notes: docNotes,
+      });
+      setFeedback({ ok: res.ok, text: res.message });
+      if (res.ok) {
+        setDocTitle("");
+        setDocUrl("");
+        setDocSizeLabel("");
+        setDocNotes("");
+      }
+    });
+  }
+
+  async function handleOpenR2Document(objectKey: string) {
+    const res = await getR2DownloadUrlAction(objectKey);
+    if (res.ok && res.downloadUrl) {
+      window.open(res.downloadUrl, "_blank", "noopener,noreferrer");
+    } else {
+      setFeedback({ ok: false, text: res.message ?? "Could not generate download link." });
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Project Workspace Header */}
@@ -344,6 +452,11 @@ export function PlaneWorkspace({
               id: "funding" as const,
               label: `Funding & Updates (${updates.length})`,
               icon: Newspaper,
+            },
+            {
+              id: "documents" as const,
+              label: `Documents & Files (${initialDocuments.length})`,
+              icon: FileText,
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -881,6 +994,234 @@ export function PlaneWorkspace({
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* TAB 5: DOCUMENTS & FILES VAULT */}
+      {tab === "documents" && (
+        <div className="space-y-6">
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4 text-xs text-[var(--fg-muted)]">
+            <strong className="text-[var(--fg)]">Large-File Architecture:</strong> Files are not
+            stored in Supabase Storage (1 GB limit). Save organized links from{" "}
+            <strong className="text-[var(--fg)]">Google Drive, Figma, Notion, or GitHub</strong>
+            {r2Enabled
+              ? ", or upload directly to Cloudflare R2 (10 GB free, zero egress)."
+              : " — or add Cloudflare R2 env vars later to enable direct multi-GB uploads."}
+          </div>
+
+          {/* Add Document Form */}
+          <form
+            onSubmit={handleSaveDocument}
+            className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold">Add Project Document or File</h2>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDocMode("external_link")}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
+                    docMode === "external_link"
+                      ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                      : "border-[var(--border)] text-[var(--fg-muted)]",
+                  )}
+                >
+                  <Link2 className="h-3 w-3" />
+                  External Link
+                </button>
+                {r2Enabled && (
+                  <button
+                    type="button"
+                    onClick={() => setDocMode("r2")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
+                      docMode === "r2"
+                        ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                        : "border-[var(--border)] text-[var(--fg-muted)]",
+                    )}
+                  >
+                    <Upload className="h-3 w-3" />
+                    Upload (R2)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Input
+                required
+                value={docTitle}
+                onChange={(e) => setDocTitle(e.target.value)}
+                placeholder="Document title (e.g. GDD v1.4, Build v0.3)"
+                className="sm:col-span-2"
+              />
+              <select
+                value={docCategory}
+                onChange={(e) =>
+                  setDocCategory(
+                    e.target.value as
+                      | "gdd"
+                      | "design"
+                      | "build"
+                      | "legal_funding"
+                      | "reference"
+                      | "general",
+                  )
+                }
+                className="flex h-10 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
+              >
+                <option value="gdd">GDD / Technical Spec</option>
+                <option value="design">Art / Audio / Design</option>
+                <option value="build">Game / App Build</option>
+                <option value="legal_funding">Legal &amp; Funding Docs</option>
+                <option value="reference">Research &amp; Reference</option>
+                <option value="general">General</option>
+              </select>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              {docMode === "external_link" ? (
+                <Input
+                  required
+                  type="url"
+                  value={docUrl}
+                  onChange={(e) => setDocUrl(e.target.value)}
+                  placeholder="https://drive.google.com/... or Figma / Notion / GitHub URL"
+                  className="sm:col-span-2"
+                />
+              ) : (
+                <input
+                  type="file"
+                  required
+                  onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
+                  className="sm:col-span-2 text-xs text-[var(--fg-muted)] self-center"
+                />
+              )}
+
+              <Input
+                value={docSizeLabel}
+                onChange={(e) => setDocSizeLabel(e.target.value)}
+                placeholder="Size (optional, e.g. 1.2 GB)"
+              />
+            </div>
+
+            <Input
+              value={docNotes}
+              onChange={(e) => setDocNotes(e.target.value)}
+              placeholder="Optional notes (version, access instructions, changelog)..."
+            />
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={isPending || docUploading}>
+                {docUploading ? "Uploading to R2..." : "Save Document"}
+              </Button>
+            </div>
+          </form>
+
+          {/* Documents List */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <select
+                value={docCategoryFilter}
+                onChange={(e) => setDocCategoryFilter(e.target.value)}
+                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+              >
+                <option value="all">All Categories</option>
+                <option value="gdd">GDD / Technical Spec</option>
+                <option value="design">Art / Audio / Design</option>
+                <option value="build">Game / App Build</option>
+                <option value="legal_funding">Legal &amp; Funding Docs</option>
+                <option value="reference">Research &amp; Reference</option>
+                <option value="general">General</option>
+              </select>
+            </div>
+
+            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+              {initialDocuments
+                .filter((d) => docCategoryFilter === "all" || d.category === docCategoryFilter)
+                .map((doc) => {
+                  const uploader = doc.uploaded_by ? userMap.get(doc.uploaded_by) : null;
+                  const canDelete = isPmOrAdmin || doc.uploaded_by === currentUser.id;
+                  return (
+                    <div
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-4"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--fg-muted)]">
+                            {doc.category.replace("_", " ")}
+                          </span>
+                          <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                            {doc.storage_provider === "r2" ? "R2" : "Link"}
+                          </span>
+                          <span className="text-sm font-medium">{doc.title}</span>
+                          {doc.file_size_label && (
+                            <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+                              ({doc.file_size_label})
+                            </span>
+                          )}
+                        </div>
+                        {doc.notes && (
+                          <p className="text-xs text-[var(--fg-muted)]">{doc.notes}</p>
+                        )}
+                        <p className="font-mono text-[10px] text-[var(--fg-muted)]">
+                          Added by {uploader?.full_name || uploader?.email || "Member"} ·{" "}
+                          {formatDateEn(doc.created_at)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {doc.storage_provider === "r2" ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleOpenR2Document(doc.url)}
+                          >
+                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                            Download
+                          </Button>
+                        ) : (
+                          <a
+                            href={doc.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] px-3 py-1.5 text-xs hover:border-[var(--brand-mark)]"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            Open
+                          </a>
+                        )}
+
+                        {canDelete && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isPending}
+                            onClick={() =>
+                              startTransition(async () => {
+                                const res = await deleteProjectDocumentAction(doc.id, project.slug);
+                                setFeedback({ ok: res.ok, text: res.message });
+                              })
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              {initialDocuments.length === 0 && (
+                <p className="p-6 text-center text-xs text-[var(--fg-muted)]">
+                  No documents or files saved for this project yet.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

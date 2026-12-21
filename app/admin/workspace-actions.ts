@@ -6,6 +6,7 @@ import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth
 import { CACHE_TAGS } from "@/lib/data/public";
 import { sendResendWorkspaceInvite } from "@/lib/email";
 import { getSiteUrl } from "@/lib/env";
+import { createR2PresignedUrl, isR2Configured } from "@/lib/r2";
 import { createServerSupabaseClient, createServiceSupabaseClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/app/admin/actions";
 import type { IssuePriority, IssueState, WorkspaceRole } from "@/types/content";
@@ -560,4 +561,99 @@ export async function syncMyProfileFromTeamAction(): Promise<ActionResult> {
   revalidatePath("/admin/profile");
   revalidatePath("/admin/workspace");
   return { ok: true, message: `Synced name and photo from ${teamMember.name}.` };
+}
+
+// -----------------------------------------------------------------------------
+// PROJECT DOCUMENTS & FILES VAULT (EXTERNAL LINKS + CLOUDFLARE R2)
+// -----------------------------------------------------------------------------
+const projectDocumentSchema = z.object({
+  project_id: z.string().uuid(),
+  title: z.string().trim().min(1, "Document title is required.").max(200),
+  category: z.enum(["gdd", "design", "build", "legal_funding", "reference", "general"]),
+  storage_provider: z.enum(["external_link", "r2"]),
+  url: z.string().trim().min(1, "URL or file key is required.").max(2000),
+  file_size_label: z.string().trim().max(40).nullable().optional(),
+  notes: z.string().trim().max(1000).default(""),
+});
+
+export async function createProjectDocumentAction(payload: {
+  project_id: string;
+  project_slug: string;
+  title: string;
+  category: "gdd" | "design" | "build" | "legal_funding" | "reference" | "general";
+  storage_provider: "external_link" | "r2";
+  url: string;
+  file_size_label?: string | null;
+  notes?: string;
+}): Promise<ActionResult> {
+  const session = await requireWorkspaceUser();
+  const parsed = projectDocumentSchema.safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid document data." };
+  }
+
+  if (
+    parsed.data.storage_provider === "external_link" &&
+    !/^https?:\/\/.+/.test(parsed.data.url)
+  ) {
+    return { ok: false, message: "External link must start with http:// or https://" };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from("project_documents").insert({
+    project_id: parsed.data.project_id,
+    title: parsed.data.title,
+    category: parsed.data.category,
+    storage_provider: parsed.data.storage_provider,
+    url: parsed.data.url,
+    file_size_label: parsed.data.file_size_label || null,
+    notes: parsed.data.notes,
+    uploaded_by: session.user.id,
+  });
+
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePath(`/admin/workspace/${payload.project_slug}`);
+  return { ok: true, message: "Document saved to project vault." };
+}
+
+export async function deleteProjectDocumentAction(
+  id: string,
+  projectSlug: string,
+): Promise<ActionResult> {
+  await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from("project_documents").delete().eq("id", id);
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePath(`/admin/workspace/${projectSlug}`);
+  return { ok: true, message: "Document removed." };
+}
+
+export async function getR2UploadUrlAction(
+  projectId: string,
+  fileName: string,
+): Promise<{ ok: boolean; uploadUrl?: string; objectKey?: string; message?: string }> {
+  await requireWorkspaceUser();
+  if (!isR2Configured()) {
+    return { ok: false, message: "Cloudflare R2 is not configured." };
+  }
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-");
+  const objectKey = `projects/${projectId}/${Date.now()}-${safeName}`;
+  const uploadUrl = createR2PresignedUrl("PUT", objectKey, 900);
+  if (!uploadUrl) {
+    return { ok: false, message: "Failed to generate R2 upload URL." };
+  }
+  return { ok: true, uploadUrl, objectKey };
+}
+
+export async function getR2DownloadUrlAction(
+  objectKey: string,
+): Promise<{ ok: boolean; downloadUrl?: string; message?: string }> {
+  await requireWorkspaceUser();
+  const downloadUrl = createR2PresignedUrl("GET", objectKey, 900);
+  if (!downloadUrl) {
+    return { ok: false, message: "Cloudflare R2 is not configured." };
+  }
+  return { ok: true, downloadUrl };
 }

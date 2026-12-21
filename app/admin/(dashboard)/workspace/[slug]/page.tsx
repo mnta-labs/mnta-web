@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireWorkspaceUser } from "@/lib/auth";
+import { isR2Configured } from "@/lib/r2";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { PlaneWorkspace } from "@/components/admin/plane-workspace";
 
@@ -22,7 +23,7 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
     notFound();
   }
 
-  const [{ data: issues }, { data: workspaceUsers }, { data: allFundingPrograms }] =
+  const [{ data: issues }, { data: workspaceUsers }, { data: allFundingPrograms }, { data: documents }] =
     await Promise.all([
       supabase
         .from("project_issues")
@@ -36,6 +37,11 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
         .eq("is_active", true)
         .order("full_name", { ascending: true }),
       supabase.from("funding_programs").select("*").order("updated_at", { ascending: false }),
+      supabase
+        .from("project_documents")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false }),
     ]);
 
   const issueIds = (issues ?? []).map((i) => i.id);
@@ -98,6 +104,8 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
       deliverables={deliverables ?? []}
       updates={updates ?? []}
       budgetItems={budgetItems ?? []}
+      initialDocuments={documents ?? []}
+      r2Enabled={isR2Configured()}
     />
   );
 }

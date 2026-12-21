@@ -517,6 +517,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      project_documents: {
+        Row: {
+          category: string;
+          created_at: string;
+          file_size_label: string | null;
+          id: string;
+          notes: string;
+          project_id: string;
+          storage_provider: string;
+          title: string;
+          uploaded_by: string | null;
+          url: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          file_size_label?: string | null;
+          id?: string;
+          notes?: string;
+          project_id: string;
+          storage_provider?: string;
+          title: string;
+          uploaded_by?: string | null;
+          url: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          file_size_label?: string | null;
+          id?: string;
+          notes?: string;
+          project_id?: string;
+          storage_provider?: string;
+          title?: string;
+          uploaded_by?: string | null;
+          url?: string;
+        };
+        Relationships: [];
+      };
       project_issues: {
         Row: {
           assignee_id: string | null;
