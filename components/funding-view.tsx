@@ -486,12 +486,11 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                                   ? { opacity: 1 }
                                   : { clipPath: "inset(0 0 100% 0)" }
                               }
-                              whileInView={
+                              animate={
                                 prefersReduced
                                   ? { opacity: 1 }
                                   : { clipPath: "inset(0 0 0% 0)" }
                               }
-                              viewport={VIEWPORT}
                               transition={{
                                 duration: DURATIONS.reveal,
                                 delay: prefersReduced ? 0 : idx * STAGGERS.column,
