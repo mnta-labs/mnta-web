@@ -12,14 +12,17 @@ export default async function WorkspaceHomePage() {
     supabase.from("projects").select("*").order("sort_order", { ascending: true }),
     supabase
       .from("project_issues")
-      .select("id, project_id, sequence_id, title, state, priority, assignee_id, due_date")
+      .select("id, project_id, sequence_id, title, state, priority, assignee_id, assignee_ids, due_date")
       .order("updated_at", { ascending: false }),
     supabase.from("funding_programs").select("id, project_id, project_name, program_name, total_budget_idr"),
   ]);
 
   const projectMap = new Map((projects ?? []).map((p) => [p.id, p]));
   const myOpenIssues = (issues ?? []).filter(
-    (i) => i.assignee_id === session.user.id && i.state !== "done" && i.state !== "cancelled",
+    (i) =>
+      ((i.assignee_ids ?? []).includes(session.user.id) || i.assignee_id === session.user.id) &&
+      i.state !== "done" &&
+      i.state !== "cancelled",
   );
 
   return (

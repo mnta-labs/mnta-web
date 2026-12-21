@@ -481,6 +481,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_notifications: {
+        Row: {
+          actor_id: string | null;
+          body: string;
+          created_at: string;
+          id: string;
+          is_read: boolean;
+          link_url: string;
+          project_id: string | null;
+          recipient_id: string;
+          title: string;
+          type: string;
+        };
+        Insert: {
+          actor_id?: string | null;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          is_read?: boolean;
+          link_url?: string;
+          project_id?: string | null;
+          recipient_id: string;
+          title: string;
+          type: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          is_read?: boolean;
+          link_url?: string;
+          project_id?: string | null;
+          recipient_id?: string;
+          title?: string;
+          type?: string;
+        };
+        Relationships: [];
+      };
       workspace_users: {
         Row: {
           avatar_path: string | null;
@@ -604,6 +643,7 @@ export type Database = {
       project_issues: {
         Row: {
           assignee_id: string | null;
+          assignee_ids: string[];
           created_at: string;
           deliverable_id: string | null;
           description: string;
@@ -622,6 +662,7 @@ export type Database = {
         };
         Insert: {
           assignee_id?: string | null;
+          assignee_ids?: string[];
           created_at?: string;
           deliverable_id?: string | null;
           description?: string;
@@ -640,6 +681,7 @@ export type Database = {
         };
         Update: {
           assignee_id?: string | null;
+          assignee_ids?: string[];
           created_at?: string;
           deliverable_id?: string | null;
           description?: string;

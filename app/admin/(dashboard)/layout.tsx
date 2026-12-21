@@ -12,17 +12,27 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   const session = await requireWorkspaceUser();
   const supabase = await createServerSupabaseClient();
 
-  const { data: projects } = await supabase
-    .from("projects")
-    .select("id, slug, title, project_key, status")
-    .order("sort_order", { ascending: true });
+  const [{ data: projects }, { data: notifications }] = await Promise.all([
+    supabase
+      .from("projects")
+      .select("id, slug, title, project_key, status")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("workspace_notifications")
+      .select("*")
+      .eq("recipient_id", session.user.id)
+      .order("created_at", { ascending: false })
+      .limit(30),
+  ]);
 
   return (
     <AdminSidebar
+      userId={session.user.id}
       email={session.email}
       fullName={session.fullName}
       role={session.role}
       projects={projects ?? []}
+      initialNotifications={notifications ?? []}
     >
       {children}
     </AdminSidebar>

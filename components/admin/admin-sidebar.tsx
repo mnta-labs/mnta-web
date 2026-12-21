@@ -23,10 +23,11 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import { NotificationBell } from "@/components/admin/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { logoutAction } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
-import type { WorkspaceRole } from "@/types/content";
+import type { WorkspaceNotificationRow, WorkspaceRole } from "@/types/content";
 
 export interface SidebarProjectItem {
   id: string;
@@ -37,10 +38,12 @@ export interface SidebarProjectItem {
 }
 
 interface AdminSidebarProps {
+  userId: string;
   email: string;
   fullName: string;
   role: WorkspaceRole;
   projects: SidebarProjectItem[];
+  initialNotifications: WorkspaceNotificationRow[];
   children: React.ReactNode;
 }
 
@@ -130,10 +133,12 @@ const ROLE_BADGE_STYLES: Record<WorkspaceRole, string> = {
 };
 
 export function AdminSidebar({
+  userId,
   email,
   fullName,
   role,
   projects,
+  initialNotifications,
   children,
 }: AdminSidebarProps) {
   const pathname = usePathname();
@@ -200,18 +205,27 @@ export function AdminSidebar({
             )}
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            className="hidden rounded-[2px] p-1 text-[var(--fg-muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] lg:inline-flex cursor-pointer"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
+          <div className="flex items-center gap-1.5">
+            {!collapsed && (
+              <NotificationBell
+                userId={userId}
+                initialNotifications={initialNotifications}
+                align="left"
+              />
             )}
-          </button>
+            <button
+              type="button"
+              onClick={() => setCollapsed((c) => !c)}
+              className="hidden rounded-[2px] p-1 text-[var(--fg-muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] lg:inline-flex cursor-pointer"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? (
+                <ChevronRight className="h-4 w-4" />
+              ) : (
+                <ChevronLeft className="h-4 w-4" />
+              )}
+            </button>
+          </div>
 
           <button
             type="button"
@@ -379,14 +393,21 @@ export function AdminSidebar({
             </button>
             <BrandLogo variant="auto" className="h-4" />
           </div>
-          <span
-            className={cn(
-              "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-              ROLE_BADGE_STYLES[role],
-            )}
-          >
-            {role}
-          </span>
+          <div className="flex items-center gap-2">
+            <NotificationBell
+              userId={userId}
+              initialNotifications={initialNotifications}
+              align="right"
+            />
+            <span
+              className={cn(
+                "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                ROLE_BADGE_STYLES[role],
+              )}
+            >
+              {role}
+            </span>
+          </div>
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-8">

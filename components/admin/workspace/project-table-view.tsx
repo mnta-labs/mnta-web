@@ -55,11 +55,17 @@ export function ProjectTableView({
     patch: Partial<
       Pick<
         ProjectIssueRow,
-        "state" | "priority" | "assignee_id" | "milestone_id" | "due_date"
+        "state" | "priority" | "assignee_ids" | "milestone_id" | "due_date"
       >
     >,
   ) {
     startTransition(async () => {
+      const currentAssignees =
+        issue.assignee_ids && issue.assignee_ids.length > 0
+          ? issue.assignee_ids
+          : issue.assignee_id
+            ? [issue.assignee_id]
+            : [];
       const res = await upsertProjectIssueAction({
         id: issue.id,
         project_id: projectId,
@@ -68,7 +74,7 @@ export function ProjectTableView({
         description: issue.description,
         state: patch.state ?? issue.state,
         priority: patch.priority ?? issue.priority,
-        assignee_id: patch.assignee_id !== undefined ? patch.assignee_id : issue.assignee_id,
+        assignee_ids: patch.assignee_ids !== undefined ? patch.assignee_ids : currentAssignees,
         milestone_id: patch.milestone_id !== undefined ? patch.milestone_id : issue.milestone_id,
         deliverable_id: issue.deliverable_id,
         labels: issue.labels,
@@ -149,21 +155,40 @@ export function ProjectTableView({
                   </select>
                 </td>
                 <td className="px-3 py-2">
-                  <select
-                    value={issue.assignee_id ?? ""}
-                    disabled={isPending}
-                    onChange={(e) =>
-                      updateField(issue, { assignee_id: e.target.value || null })
-                    }
-                    className="h-7 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-[11px]"
-                  >
-                    <option value="">Unassigned</option>
-                    {workspaceUsers.map((u) => (
-                      <option key={u.user_id} value={u.user_id}>
-                        {u.full_name || u.email}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {workspaceUsers.map((u) => {
+                      const assigned =
+                        (issue.assignee_ids ?? []).includes(u.user_id) ||
+                        issue.assignee_id === u.user_id;
+                      return (
+                        <button
+                          key={u.user_id}
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => {
+                            const current =
+                              issue.assignee_ids && issue.assignee_ids.length > 0
+                                ? issue.assignee_ids
+                                : issue.assignee_id
+                                  ? [issue.assignee_id]
+                                  : [];
+                            const next = assigned
+                              ? current.filter((id) => id !== u.user_id)
+                              : [...current, u.user_id];
+                            updateField(issue, { assignee_ids: next });
+                          }}
+                          title={u.full_name || u.email}
+                          className={`rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                            assigned
+                              ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                              : "border-[var(--border)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]"
+                          }`}
+                        >
+                          {(u.full_name || u.email).split(/\s+/)[0]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </td>
                 <td className="px-3 py-2">
                   <select

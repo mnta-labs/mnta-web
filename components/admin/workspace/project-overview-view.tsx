@@ -57,7 +57,9 @@ export function ProjectOverviewView({
 
   // Workload per member
   const workloadRows = workspaceUsers.map((u) => {
-    const assigned = issues.filter((i) => i.assignee_id === u.user_id);
+    const assigned = issues.filter(
+      (i) => (i.assignee_ids ?? []).includes(u.user_id) || i.assignee_id === u.user_id,
+    );
     const done = assigned.filter((i) => i.state === "done").length;
     const active = assigned.filter(
       (i) => i.state === "in_progress" || i.state === "in_review",
@@ -82,7 +84,11 @@ export function ProjectOverviewView({
   });
 
   const unassignedCount = issues.filter(
-    (i) => !i.assignee_id && i.state !== "done" && i.state !== "cancelled",
+    (i) =>
+      (!i.assignee_ids || i.assignee_ids.length === 0) &&
+      !i.assignee_id &&
+      i.state !== "done" &&
+      i.state !== "cancelled",
   ).length;
 
   const upcomingMilestones = [...milestones]

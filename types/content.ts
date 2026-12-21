@@ -101,3 +101,5 @@ export type ProjectIssueRow = Database["public"]["Tables"]["project_issues"]["Ro
 export type IssueCommentRow = Database["public"]["Tables"]["issue_comments"]["Row"];
 export type ProjectDocumentRow = Database["public"]["Tables"]["project_documents"]["Row"];
 export type ProjectMessageRow = Database["public"]["Tables"]["project_messages"]["Row"];
+export type WorkspaceNotificationRow =
+  Database["public"]["Tables"]["workspace_notifications"]["Row"];

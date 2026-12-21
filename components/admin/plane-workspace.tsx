@@ -165,7 +165,7 @@ export function PlaneWorkspace({
   const [formDesc, setFormDesc] = useState("");
   const [formState, setFormState] = useState<IssueState>("todo");
   const [formPriority, setFormPriority] = useState<IssuePriority>("medium");
-  const [formAssignee, setFormAssignee] = useState<string>("");
+  const [formAssignees, setFormAssignees] = useState<string[]>([]);
   const [formMilestone, setFormMilestone] = useState<string>("");
   const [formDeliverable, setFormDeliverable] = useState<string>("");
   const [formDueDate, setFormDueDate] = useState<string>("");
@@ -274,7 +274,15 @@ export function PlaneWorkspace({
     return initialIssues.filter((issue) => {
       if (stateFilter !== "all" && issue.state !== stateFilter) return false;
       if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
-      if (assigneeFilter !== "all" && issue.assignee_id !== assigneeFilter) return false;
+      if (assigneeFilter !== "all") {
+        const ids =
+          issue.assignee_ids && issue.assignee_ids.length > 0
+            ? issue.assignee_ids
+            : issue.assignee_id
+              ? [issue.assignee_id]
+              : [];
+        if (!ids.includes(assigneeFilter)) return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         const code = `${projectKey}-${issue.sequence_id}`.toLowerCase();
@@ -296,7 +304,7 @@ export function PlaneWorkspace({
     setFormDesc("");
     setFormState(defaultState);
     setFormPriority("medium");
-    setFormAssignee("");
+    setFormAssignees([]);
     setFormMilestone("");
     setFormDeliverable("");
     setFormDueDate("");
@@ -311,7 +319,13 @@ export function PlaneWorkspace({
     setFormDesc(issue.description);
     setFormState(issue.state);
     setFormPriority(issue.priority);
-    setFormAssignee(issue.assignee_id ?? "");
+    setFormAssignees(
+      issue.assignee_ids && issue.assignee_ids.length > 0
+        ? issue.assignee_ids
+        : issue.assignee_id
+          ? [issue.assignee_id]
+          : [],
+    );
     setFormMilestone(issue.milestone_id ?? "");
     setFormDeliverable(issue.deliverable_id ?? "");
     setFormDueDate(issue.due_date ?? "");
@@ -337,7 +351,7 @@ export function PlaneWorkspace({
         description: formDesc,
         state: formState,
         priority: formPriority,
-        assignee_id: formAssignee || null,
+        assignee_ids: formAssignees,
         milestone_id: formMilestone || null,
         deliverable_id: formDeliverable || null,
         labels,
@@ -686,7 +700,15 @@ export function PlaneWorkspace({
 
                 <div className="flex-1 space-y-2.5 p-2.5">
                   {colIssues.map((issue) => {
-                    const assignee = issue.assignee_id ? userMap.get(issue.assignee_id) : null;
+                    const assigneeIds =
+                      issue.assignee_ids && issue.assignee_ids.length > 0
+                        ? issue.assignee_ids
+                        : issue.assignee_id
+                          ? [issue.assignee_id]
+                          : [];
+                    const assignees = assigneeIds
+                      .map((id) => userMap.get(id))
+                      .filter((u): u is WorkspaceUserRow => Boolean(u));
                     const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
                     const commentCount = initialComments.filter((c) => c.issue_id === issue.id).length;
 
@@ -748,13 +770,23 @@ export function PlaneWorkspace({
                                 {commentCount}
                               </span>
                             )}
-                            {assignee && (
-                              <span
-                                title={assignee.full_name || assignee.email}
-                                className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
-                              >
-                                {getInitials(assignee.full_name || assignee.email)}
-                              </span>
+                            {assignees.length > 0 && (
+                              <div className="flex -space-x-1.5">
+                                {assignees.slice(0, 3).map((a) => (
+                                  <span
+                                    key={a.user_id}
+                                    title={a.full_name || a.email}
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
+                                  >
+                                    {getInitials(a.full_name || a.email)}
+                                  </span>
+                                ))}
+                                {assignees.length > 3 && (
+                                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[9px]">
+                                    +{assignees.length - 3}
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                         </div>
@@ -793,7 +825,15 @@ export function PlaneWorkspace({
               </p>
             ) : (
               filteredIssues.map((issue) => {
-                const assignee = issue.assignee_id ? userMap.get(issue.assignee_id) : null;
+                const assigneeIds =
+                  issue.assignee_ids && issue.assignee_ids.length > 0
+                    ? issue.assignee_ids
+                    : issue.assignee_id
+                      ? [issue.assignee_id]
+                      : [];
+                const assignees = assigneeIds
+                  .map((id) => userMap.get(id))
+                  .filter((u): u is WorkspaceUserRow => Boolean(u));
                 const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
                 return (
                   <div
@@ -841,8 +881,10 @@ export function PlaneWorkspace({
                           </option>
                         ))}
                       </select>
-                      <span className="w-24 truncate text-right text-xs text-[var(--fg-muted)]">
-                        {assignee ? assignee.full_name || assignee.email : "Unassigned"}
+                      <span className="w-32 truncate text-right text-xs text-[var(--fg-muted)]">
+                        {assignees.length > 0
+                          ? assignees.map((a) => (a.full_name || a.email).split(/\s+/)[0]).join(", ")
+                          : "Unassigned"}
                       </span>
                     </div>
                   </div>
@@ -989,22 +1031,60 @@ export function PlaneWorkspace({
             <div ref={chatEndRef} />
           </div>
 
-          <form
-            onSubmit={handleSendChatMessage}
-            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)] p-3"
-          >
-            <Input
-              value={chatDraft}
-              onChange={(e) => setChatDraft(e.target.value)}
-              placeholder={`Message ${project.title} team...`}
-              maxLength={4000}
-              className="flex-1 bg-[var(--surface)] text-xs"
-            />
-            <Button type="submit" size="sm" disabled={isPending || !chatDraft.trim()}>
-              <Send className="mr-1.5 h-3.5 w-3.5" />
-              Send
-            </Button>
-          </form>
+          <div className="relative border-t border-[var(--border)] bg-[var(--bg-subtle)] p-3">
+            {(() => {
+              const match = chatDraft.match(/@([^\s@]*)$/);
+              if (!match) return null;
+              const q = (match[1] ?? "").toLowerCase();
+              const candidates = [
+                { id: "all", label: "all", sub: "Notify entire team" },
+                ...workspaceUsers
+                  .filter((u) => u.user_id !== currentUser.id)
+                  .map((u) => ({
+                    id: u.user_id,
+                    label: u.full_name || u.email.split("@")[0] || "member",
+                    sub: `${u.role.toUpperCase()} · ${u.email}`,
+                  })),
+              ].filter((c) => c.label.toLowerCase().includes(q));
+
+              if (candidates.length === 0) return null;
+              return (
+                <div className="absolute bottom-full left-3 right-3 mb-1 max-h-44 overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] shadow-md">
+                  {candidates.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setChatDraft((prev) =>
+                          prev.replace(/@([^\s@]*)$/, `@${c.label} `),
+                        );
+                      }}
+                      className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    >
+                      <span className="font-medium">@{c.label}</span>
+                      <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                        {c.sub}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+
+            <form onSubmit={handleSendChatMessage} className="flex items-center gap-2">
+              <Input
+                value={chatDraft}
+                onChange={(e) => setChatDraft(e.target.value)}
+                placeholder={`Message ${project.title} team... (type @ to tag someone)`}
+                maxLength={4000}
+                className="flex-1 bg-[var(--surface)] text-xs"
+              />
+              <Button type="submit" size="sm" disabled={isPending || !chatDraft.trim()}>
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Send
+              </Button>
+            </form>
+          </div>
         </div>
       )}
 
@@ -1590,20 +1670,39 @@ export function PlaneWorkspace({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium">Assignee</label>
-                  <select
-                    value={formAssignee}
-                    onChange={(e) => setFormAssignee(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="">Unassigned</option>
-                    {workspaceUsers.map((u) => (
-                      <option key={u.user_id} value={u.user_id}>
-                        {u.full_name || u.email} ({u.role})
-                      </option>
-                    ))}
-                  </select>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium">
+                    Assignees ({formAssignees.length} selected)
+                  </label>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2">
+                    {workspaceUsers.map((u) => {
+                      const checked = formAssignees.includes(u.user_id);
+                      return (
+                        <button
+                          key={u.user_id}
+                          type="button"
+                          onClick={() =>
+                            setFormAssignees((prev) =>
+                              checked
+                                ? prev.filter((id) => id !== u.user_id)
+                                : [...prev, u.user_id],
+                            )
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-xs cursor-pointer transition-colors",
+                            checked
+                              ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                              : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]",
+                          )}
+                        >
+                          <span>{u.full_name || u.email}</span>
+                          <span className="font-mono text-[9px] uppercase opacity-70">
+                            {u.role}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>

@@ -290,6 +290,53 @@ export async function resetWorkspacePasswordAction(
 }
 
 // -----------------------------------------------------------------------------
+// NOTIFICATION HELPER
+// -----------------------------------------------------------------------------
+async function emitWorkspaceNotifications(params: {
+  actorId: string;
+  projectId: string | null;
+  type: string;
+  title: string;
+  body?: string;
+  linkUrl: string;
+  recipientIds?: string[] | "all";
+}) {
+  try {
+    const supabase = await createServerSupabaseClient();
+    let targets: string[] = [];
+
+    if (params.recipientIds === "all" || !params.recipientIds) {
+      const { data: users } = await supabase
+        .from("workspace_users")
+        .select("user_id")
+        .eq("is_active", true);
+      targets = (users ?? []).map((u) => u.user_id);
+    } else {
+      targets = params.recipientIds;
+    }
+
+    const uniqueRecipients = Array.from(new Set(targets)).filter(
+      (id) => id && id !== params.actorId,
+    );
+    if (uniqueRecipients.length === 0) return;
+
+    await supabase.from("workspace_notifications").insert(
+      uniqueRecipients.map((recipient_id) => ({
+        recipient_id,
+        actor_id: params.actorId,
+        project_id: params.projectId,
+        type: params.type,
+        title: params.title,
+        body: params.body ?? "",
+        link_url: params.linkUrl,
+      })),
+    );
+  } catch {
+    // Non-blocking: notifications should never fail the primary action
+  }
+}
+
+// -----------------------------------------------------------------------------
 // PLANE WORKSPACE ISSUES & COMMENTS
 // -----------------------------------------------------------------------------
 const issueSchema = z.object({
@@ -299,7 +346,7 @@ const issueSchema = z.object({
   description: z.string().trim().max(12000).default(""),
   state: z.enum(["backlog", "todo", "in_progress", "in_review", "done", "cancelled"]),
   priority: z.enum(["urgent", "high", "medium", "low", "none"]),
-  assignee_id: z.string().uuid().nullable().optional(),
+  assignee_ids: z.array(z.string().uuid()).max(20).default([]),
   milestone_id: z.string().uuid().nullable().optional(),
   deliverable_id: z.string().uuid().nullable().optional(),
   labels: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
@@ -316,6 +363,7 @@ export async function upsertProjectIssueAction(
     state: IssueState;
     priority: IssuePriority;
     assignee_id?: string | null;
+    assignee_ids?: string[];
     milestone_id?: string | null;
     deliverable_id?: string | null;
     labels?: string[];
@@ -323,9 +371,16 @@ export async function upsertProjectIssueAction(
   },
 ): Promise<ActionResult> {
   const session = await requireWorkspaceUser();
+  const normalizedAssignees =
+    payload.assignee_ids && payload.assignee_ids.length > 0
+      ? payload.assignee_ids
+      : payload.assignee_id
+        ? [payload.assignee_id]
+        : [];
+
   const parsed = issueSchema.safeParse({
     ...payload,
-    assignee_id: payload.assignee_id || null,
+    assignee_ids: Array.from(new Set(normalizedAssignees)),
     milestone_id: payload.milestone_id || null,
     deliverable_id: payload.deliverable_id || null,
     due_date: payload.due_date || null,
@@ -342,24 +397,82 @@ export async function upsertProjectIssueAction(
     description: parsed.data.description,
     state: parsed.data.state,
     priority: parsed.data.priority,
-    assignee_id: parsed.data.assignee_id ?? null,
+    assignee_id: parsed.data.assignee_ids[0] ?? null,
+    assignee_ids: parsed.data.assignee_ids,
     milestone_id: parsed.data.milestone_id ?? null,
     deliverable_id: parsed.data.deliverable_id ?? null,
     labels: parsed.data.labels,
     due_date: parsed.data.due_date || null,
   };
 
+  const linkUrl = `/admin/workspace/${payload.project_slug}`;
+
   if (parsed.data.id) {
+    const { data: prevIssue } = await supabase
+      .from("project_issues")
+      .select("state, assignee_ids")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+
     const { error } = await supabase.from("project_issues").update(data).eq("id", parsed.data.id);
     if (error) return { ok: false, message: error.message };
+
+    if (prevIssue && prevIssue.state !== parsed.data.state) {
+      const stateLabel = parsed.data.state.replace("_", " ").toUpperCase();
+      await emitWorkspaceNotifications({
+        actorId: session.user.id,
+        projectId: parsed.data.project_id,
+        type: "issue_state_changed",
+        title: `Issue moved to ${stateLabel}: ${parsed.data.title}`,
+        body: `${session.fullName} changed status in ${payload.project_slug}`,
+        linkUrl,
+        recipientIds: "all",
+      });
+    }
+
+    const prevSet = new Set(prevIssue?.assignee_ids ?? []);
+    const newlyAssigned = parsed.data.assignee_ids.filter((id) => !prevSet.has(id));
+    if (newlyAssigned.length > 0) {
+      await emitWorkspaceNotifications({
+        actorId: session.user.id,
+        projectId: parsed.data.project_id,
+        type: "issue_assigned",
+        title: `Assigned to you: ${parsed.data.title}`,
+        body: `${session.fullName} assigned you an issue in ${payload.project_slug}`,
+        linkUrl,
+        recipientIds: newlyAssigned,
+      });
+    }
   } else {
     const { error } = await supabase
       .from("project_issues")
       .insert({ ...data, reporter_id: session.user.id });
     if (error) return { ok: false, message: error.message };
+
+    await emitWorkspaceNotifications({
+      actorId: session.user.id,
+      projectId: parsed.data.project_id,
+      type: "issue_created",
+      title: `New issue (${parsed.data.state.replace("_", " ")}): ${parsed.data.title}`,
+      body: `${session.fullName} created an issue in ${payload.project_slug}`,
+      linkUrl,
+      recipientIds: "all",
+    });
+
+    if (parsed.data.assignee_ids.length > 0) {
+      await emitWorkspaceNotifications({
+        actorId: session.user.id,
+        projectId: parsed.data.project_id,
+        type: "issue_assigned",
+        title: `Assigned to you: ${parsed.data.title}`,
+        body: `${session.fullName} assigned you a new issue in ${payload.project_slug}`,
+        linkUrl,
+        recipientIds: parsed.data.assignee_ids,
+      });
+    }
   }
 
-  revalidatePath(`/admin/workspace/${payload.project_slug}`);
+  revalidatePath(linkUrl);
   revalidatePath("/admin/workspace");
   return { ok: true, message: parsed.data.id ? "Issue updated." : "Issue created." };
 }
@@ -369,10 +482,30 @@ export async function updateIssueStateAction(
   state: IssueState,
   projectSlug: string,
 ): Promise<ActionResult> {
-  await requireWorkspaceUser();
+  const session = await requireWorkspaceUser();
   const supabase = await createServerSupabaseClient();
+  const { data: issue } = await supabase
+    .from("project_issues")
+    .select("title, project_id, state")
+    .eq("id", issueId)
+    .maybeSingle();
+
   const { error } = await supabase.from("project_issues").update({ state }).eq("id", issueId);
   if (error) return { ok: false, message: error.message };
+
+  if (issue && issue.state !== state) {
+    const stateLabel = state.replace("_", " ").toUpperCase();
+    await emitWorkspaceNotifications({
+      actorId: session.user.id,
+      projectId: issue.project_id,
+      type: "issue_state_changed",
+      title: `Issue moved to ${stateLabel}: ${issue.title}`,
+      body: `${session.fullName} updated issue status in ${projectSlug}`,
+      linkUrl: `/admin/workspace/${projectSlug}`,
+      recipientIds: "all",
+    });
+  }
+
   revalidatePath(`/admin/workspace/${projectSlug}`);
   revalidatePath("/admin/workspace");
   return { ok: true, message: "State updated." };
@@ -401,6 +534,12 @@ export async function addIssueCommentAction(
   if (!trimmed) return { ok: false, message: "Comment cannot be empty." };
 
   const supabase = await createServerSupabaseClient();
+  const { data: issue } = await supabase
+    .from("project_issues")
+    .select("title, project_id")
+    .eq("id", issueId)
+    .maybeSingle();
+
   const { error } = await supabase.from("issue_comments").insert({
     issue_id: issueId,
     author_id: session.user.id,
@@ -408,6 +547,19 @@ export async function addIssueCommentAction(
   });
 
   if (error) return { ok: false, message: error.message };
+
+  if (issue) {
+    await emitWorkspaceNotifications({
+      actorId: session.user.id,
+      projectId: issue.project_id,
+      type: "issue_comment",
+      title: `New comment on: ${issue.title}`,
+      body: `${session.fullName}: ${trimmed.slice(0, 120)}`,
+      linkUrl: `/admin/workspace/${projectSlug}`,
+      recipientIds: "all",
+    });
+  }
+
   revalidatePath(`/admin/workspace/${projectSlug}`);
   return { ok: true, message: "Comment added." };
 }
@@ -688,8 +840,86 @@ export async function sendProjectMessageAction(
 
   if (error) return { ok: false, message: error.message };
 
-  revalidatePath(`/admin/workspace/${projectSlug}`);
+  // Detect @mentions and notify tagged users + team
+  const { data: wsUsers } = await supabase
+    .from("workspace_users")
+    .select("user_id, full_name, email")
+    .eq("is_active", true);
+
+  const lowerBody = trimmed.toLowerCase();
+  const mentionedIds: string[] = [];
+  const otherIds: string[] = [];
+
+  for (const u of wsUsers ?? []) {
+    if (u.user_id === session.user.id) continue;
+    const nameHandle = u.full_name ? `@${u.full_name.toLowerCase()}` : "";
+    const emailHandle = `@${(u.email.split("@")[0] ?? "").toLowerCase()}`;
+    const firstWordHandle = u.full_name
+      ? `@${u.full_name.split(/\s+/)[0]?.toLowerCase()}`
+      : "";
+
+    const isMentioned =
+      (nameHandle && lowerBody.includes(nameHandle)) ||
+      (emailHandle && lowerBody.includes(emailHandle)) ||
+      (firstWordHandle && lowerBody.includes(firstWordHandle)) ||
+      lowerBody.includes("@all");
+
+    if (isMentioned) {
+      mentionedIds.push(u.user_id);
+    } else {
+      otherIds.push(u.user_id);
+    }
+  }
+
+  const linkUrl = `/admin/workspace/${projectSlug}`;
+  if (mentionedIds.length > 0) {
+    await emitWorkspaceNotifications({
+      actorId: session.user.id,
+      projectId,
+      type: "chat_mention",
+      title: `${session.fullName} tagged you in ${projectSlug}`,
+      body: trimmed.slice(0, 140),
+      linkUrl,
+      recipientIds: mentionedIds,
+    });
+  }
+  if (otherIds.length > 0) {
+    await emitWorkspaceNotifications({
+      actorId: session.user.id,
+      projectId,
+      type: "chat_message",
+      title: `New team message in ${projectSlug}`,
+      body: `${session.fullName}: ${trimmed.slice(0, 120)}`,
+      linkUrl,
+      recipientIds: otherIds,
+    });
+  }
+
+  revalidatePath(linkUrl);
   return { ok: true, message: "Message sent." };
+}
+
+// -----------------------------------------------------------------------------
+// WORKSPACE NOTIFICATIONS
+// -----------------------------------------------------------------------------
+export async function markNotificationReadAction(notificationId: string): Promise<void> {
+  const session = await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+  await supabase
+    .from("workspace_notifications")
+    .update({ is_read: true })
+    .eq("id", notificationId)
+    .eq("recipient_id", session.user.id);
+}
+
+export async function markAllNotificationsReadAction(): Promise<void> {
+  const session = await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+  await supabase
+    .from("workspace_notifications")
+    .update({ is_read: true })
+    .eq("recipient_id", session.user.id)
+    .eq("is_read", false);
 }
 
 // -----------------------------------------------------------------------------
