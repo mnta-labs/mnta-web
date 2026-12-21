@@ -48,6 +48,8 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
     };
   }
 
+  let targetUserId: string | null = null;
+
   const { data: created, error: authErr } = await serviceClient.auth.admin.createUser({
     email: parsed.data.email,
     password: parsed.data.password,
@@ -56,11 +58,60 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
   });
 
   if (authErr || !created.user) {
-    return { ok: false, message: authErr?.message ?? "Failed to create Supabase Auth user." };
+    const isAlreadyRegistered =
+      authErr?.message?.toLowerCase().includes("already been registered") ||
+      authErr?.code === "email_exists";
+
+    if (!isAlreadyRegistered) {
+      return { ok: false, message: authErr?.message ?? "Failed to create Supabase Auth user." };
+    }
+
+    // Check if the user exists in auth.users (e.g. from an earlier attempt) but not in workspace_users
+    const { data: listData, error: listErr } = await serviceClient.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    const existingAuthUser = !listErr
+      ? listData.users.find((u) => u.email?.toLowerCase() === parsed.data.email.toLowerCase())
+      : undefined;
+
+    if (!existingAuthUser) {
+      return { ok: false, message: authErr?.message ?? "User already registered in Auth." };
+    }
+
+    const { data: existingWs } = await serviceClient
+      .from("workspace_users")
+      .select("user_id")
+      .eq("user_id", existingAuthUser.id)
+      .maybeSingle();
+
+    if (existingWs) {
+      return {
+        ok: false,
+        message: "This email is already in Workspace Accounts. Edit their role or reset password below.",
+      };
+    }
+
+    const { error: updateAuthErr } = await serviceClient.auth.admin.updateUserById(
+      existingAuthUser.id,
+      {
+        password: parsed.data.password,
+        email_confirm: true,
+        user_metadata: { full_name: parsed.data.full_name },
+      },
+    );
+
+    if (updateAuthErr) {
+      return { ok: false, message: updateAuthErr.message };
+    }
+
+    targetUserId = existingAuthUser.id;
+  } else {
+    targetUserId = created.user.id;
   }
 
   const { error: wsErr } = await serviceClient.from("workspace_users").upsert({
-    user_id: created.user.id,
+    user_id: targetUserId,
     email: parsed.data.email,
     full_name: parsed.data.full_name,
     role: parsed.data.role,
@@ -76,7 +127,7 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
   if (parsed.data.role === "admin") {
     await serviceClient
       .from("admin_users")
-      .upsert({ user_id: created.user.id }, { onConflict: "user_id" });
+      .upsert({ user_id: targetUserId }, { onConflict: "user_id" });
   }
 
   revalidatePath("/admin/accounts");
