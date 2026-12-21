@@ -23,7 +23,13 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
     notFound();
   }
 
-  const [{ data: issues }, { data: workspaceUsers }, { data: allFundingPrograms }, { data: documents }] =
+  const [
+    { data: issues },
+    { data: workspaceUsers },
+    { data: allFundingPrograms },
+    { data: documents },
+    { data: projectMessages },
+  ] =
     await Promise.all([
       supabase
         .from("project_issues")
@@ -42,6 +48,12 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
         .select("*")
         .eq("project_id", project.id)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("project_messages")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: true })
+        .limit(200),
     ]);
 
   const issueIds = (issues ?? []).map((i) => i.id);
@@ -105,6 +117,7 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
       updates={updates ?? []}
       budgetItems={budgetItems ?? []}
       initialDocuments={documents ?? []}
+      initialMessages={projectMessages ?? []}
       r2Enabled={isR2Configured()}
     />
   );

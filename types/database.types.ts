@@ -556,6 +556,30 @@ export type Database = {
         };
         Relationships: [];
       };
+      project_messages: {
+        Row: {
+          author_id: string;
+          body: string;
+          created_at: string;
+          id: string;
+          project_id: string;
+        };
+        Insert: {
+          author_id: string;
+          body: string;
+          created_at?: string;
+          id?: string;
+          project_id: string;
+        };
+        Update: {
+          author_id?: string;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          project_id?: string;
+        };
+        Relationships: [];
+      };
       project_issues: {
         Row: {
           assignee_id: string | null;

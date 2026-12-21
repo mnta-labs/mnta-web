@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -14,6 +14,7 @@ import {
   Link2,
   List,
   MessageSquare,
+  MessagesSquare,
   Milestone,
   Newspaper,
   Plus,
@@ -27,14 +28,17 @@ import { Button } from "@/components/ui/button";
 import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import {
   addIssueCommentAction,
   createProjectDocumentAction,
   deleteProjectDocumentAction,
   deleteProjectIssueAction,
+  deleteProjectMessageAction,
   getR2DownloadUrlAction,
   getR2UploadUrlAction,
   linkFundingProgramToProjectAction,
+  sendProjectMessageAction,
   syncMilestoneProgressAction,
   updateIssueStateAction,
   upsertProjectIssueAction,
@@ -56,6 +60,7 @@ import type {
   IssueState,
   ProjectDocumentRow,
   ProjectIssueRow,
+  ProjectMessageRow,
   ProjectRow,
   WorkspaceRole,
   WorkspaceUserRow,
@@ -74,10 +79,11 @@ interface PlaneWorkspaceProps {
   updates: FundingUpdateRow[];
   budgetItems: FundingBudgetItemRow[];
   initialDocuments: ProjectDocumentRow[];
+  initialMessages: ProjectMessageRow[];
   r2Enabled: boolean;
 }
 
-type WorkspaceTab = "board" | "list" | "milestones" | "funding" | "documents";
+type WorkspaceTab = "board" | "list" | "chat" | "milestones" | "funding" | "documents";
 
 const ISSUE_STATES: { id: IssueState; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "backlog", label: "Backlog", icon: Circle },
@@ -117,6 +123,7 @@ export function PlaneWorkspace({
   updates,
   budgetItems,
   initialDocuments,
+  initialMessages,
   r2Enabled,
 }: PlaneWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("board");
@@ -159,6 +166,75 @@ export function PlaneWorkspace({
   const [docNotes, setDocNotes] = useState("");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [docUploading, setDocUploading] = useState(false);
+
+  // Team-only Project Chat (Realtime)
+  const [realtimeMessages, setRealtimeMessages] = useState<ProjectMessageRow[]>([]);
+  const [deletedMessageIds, setDeletedMessageIds] = useState<string[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const chatMessages = useMemo(() => {
+    const deletedSet = new Set(deletedMessageIds);
+    const merged = new Map<string, ProjectMessageRow>();
+    for (const m of initialMessages) {
+      if (!deletedSet.has(m.id)) merged.set(m.id, m);
+    }
+    for (const m of realtimeMessages) {
+      if (!deletedSet.has(m.id)) merged.set(m.id, m);
+    }
+    return Array.from(merged.values()).sort((a, b) =>
+      a.created_at.localeCompare(b.created_at),
+    );
+  }, [initialMessages, realtimeMessages, deletedMessageIds]);
+
+  useEffect(() => {
+    const supabase = createBrowserSupabaseClient();
+    const channel = supabase
+      .channel(`project-chat-${project.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "project_messages",
+          filter: `project_id=eq.${project.id}`,
+        },
+        (payload) => {
+          const incoming = payload.new as ProjectMessageRow;
+          setRealtimeMessages((prev) =>
+            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "project_messages",
+          filter: `project_id=eq.${project.id}`,
+        },
+        (payload) => {
+          const removedId = (payload.old as { id?: string }).id;
+          if (removedId) {
+            setDeletedMessageIds((prev) =>
+              prev.includes(removedId) ? prev : [...prev, removedId],
+            );
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [project.id]);
+
+  useEffect(() => {
+    if (tab === "chat") {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages.length, tab]);
 
   const isPmOrAdmin = currentUser.role === "admin" || currentUser.role === "pm";
   const projectKey = project.project_key || project.slug.slice(0, 3).toUpperCase();
@@ -383,6 +459,21 @@ export function PlaneWorkspace({
     }
   }
 
+  function handleSendChatMessage(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = chatDraft.trim();
+    if (!trimmed) return;
+    setFeedback(null);
+    setChatDraft("");
+    startTransition(async () => {
+      const res = await sendProjectMessageAction(project.id, project.slug, trimmed);
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.message });
+        setChatDraft(trimmed);
+      }
+    });
+  }
+
   return (
     <div className="space-y-6">
       {/* Project Workspace Header */}
@@ -448,6 +539,11 @@ export function PlaneWorkspace({
           {[
             { id: "board" as const, label: "Board", icon: LayoutGrid },
             { id: "list" as const, label: "List", icon: List },
+            {
+              id: "chat" as const,
+              label: `Team Chat (${chatMessages.length})`,
+              icon: MessagesSquare,
+            },
             {
               id: "milestones" as const,
               label: `Milestones & Deliverables (${milestones.length})`,
@@ -718,7 +814,110 @@ export function PlaneWorkspace({
         </div>
       )}
 
-      {/* TAB 3: MILESTONES & DELIVERABLES (FUNDING SYNC) */}
+      {/* TAB 3: TEAM-ONLY PROJECT CHAT */}
+      {tab === "chat" && (
+        <div className="flex h-[65vh] min-h-[420px] flex-col rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <MessagesSquare className="h-4 w-4 text-[var(--brand-mark)]" />
+              <span className="text-xs font-semibold">Team Discussion — {project.title}</span>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+              Team-only · Visible to all members (no private DMs)
+            </span>
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            {chatMessages.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-center text-xs text-[var(--fg-muted)]">
+                No messages yet. Start a team discussion for {project.title}.
+              </div>
+            ) : (
+              chatMessages.map((msg) => {
+                const author = userMap.get(msg.author_id);
+                const authorName = author?.full_name || author?.email || "Member";
+                const authorRole = author?.role ?? "member";
+                const isOwn = msg.author_id === currentUser.id;
+                const canDelete = isOwn || isPmOrAdmin;
+                const timeLabel = new Intl.DateTimeFormat("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }).format(new Date(msg.created_at));
+
+                return (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "rounded-[2px] border p-3 text-xs space-y-1.5",
+                      isOwn
+                        ? "border-[var(--fg)]/30 bg-[var(--bg)]"
+                        : "border-[var(--border)] bg-[var(--bg-subtle)]",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] font-mono text-[9px] font-semibold">
+                          {getInitials(authorName)}
+                        </span>
+                        <span className="font-medium text-[var(--fg)]">{authorName}</span>
+                        <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.5 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
+                          {authorRole}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                          {timeLabel}
+                        </span>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() =>
+                              startTransition(async () => {
+                                const res = await deleteProjectMessageAction(msg.id, project.slug);
+                                if (!res.ok) setFeedback({ ok: false, text: res.message });
+                              })
+                            }
+                            aria-label="Delete message"
+                            className="text-[var(--fg-muted)] hover:text-[var(--brand-mark)] cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="whitespace-pre-line leading-relaxed text-[var(--fg)] pl-7">
+                      {msg.body}
+                    </p>
+                  </div>
+                );
+              })
+            )}
+            <div ref={chatEndRef} />
+          </div>
+
+          <form
+            onSubmit={handleSendChatMessage}
+            className="flex items-center gap-2 border-t border-[var(--border)] bg-[var(--bg-subtle)] p-3"
+          >
+            <Input
+              value={chatDraft}
+              onChange={(e) => setChatDraft(e.target.value)}
+              placeholder={`Message ${project.title} team...`}
+              maxLength={4000}
+              className="flex-1 bg-[var(--surface)] text-xs"
+            />
+            <Button type="submit" size="sm" disabled={isPending || !chatDraft.trim()}>
+              <Send className="mr-1.5 h-3.5 w-3.5" />
+              Send
+            </Button>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 4: MILESTONES & DELIVERABLES (FUNDING SYNC) */}
       {tab === "milestones" && (
         <div className="space-y-6">
           {!fundingProgram ? (

@@ -661,3 +661,46 @@ export async function getR2DownloadUrlAction(
   }
   return { ok: true, downloadUrl };
 }
+
+// -----------------------------------------------------------------------------
+// TEAM-ONLY PROJECT CHAT (NO PRIVATE DMs)
+// -----------------------------------------------------------------------------
+export async function sendProjectMessageAction(
+  projectId: string,
+  projectSlug: string,
+  body: string,
+): Promise<ActionResult> {
+  const session = await requireWorkspaceUser();
+  const trimmed = body.trim();
+  if (!trimmed) {
+    return { ok: false, message: "Message cannot be empty." };
+  }
+  if (trimmed.length > 4000) {
+    return { ok: false, message: "Message must be 4000 characters or fewer." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from("project_messages").insert({
+    project_id: projectId,
+    author_id: session.user.id,
+    body: trimmed,
+  });
+
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePath(`/admin/workspace/${projectSlug}`);
+  return { ok: true, message: "Message sent." };
+}
+
+export async function deleteProjectMessageAction(
+  messageId: string,
+  projectSlug: string,
+): Promise<ActionResult> {
+  await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from("project_messages").delete().eq("id", messageId);
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePath(`/admin/workspace/${projectSlug}`);
+  return { ok: true, message: "Message deleted." };
+}
