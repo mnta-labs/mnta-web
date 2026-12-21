@@ -34,7 +34,6 @@ import {
   createProjectDocumentAction,
   deleteProjectDocumentAction,
   deleteProjectIssueAction,
-  deleteProjectMessageAction,
   getR2DownloadUrlAction,
   getR2UploadUrlAction,
   linkFundingProgramToProjectAction,
@@ -840,7 +839,6 @@ export function PlaneWorkspace({
                 const authorName = author?.full_name || author?.email || "Member";
                 const authorRole = author?.role ?? "member";
                 const isOwn = msg.author_id === currentUser.id;
-                const canDelete = isOwn || isPmOrAdmin;
                 const timeLabel = new Intl.DateTimeFormat("en-US", {
                   month: "short",
                   day: "numeric",
@@ -886,22 +884,6 @@ export function PlaneWorkspace({
                         <span className="font-mono text-[10px] text-[var(--fg-muted)]">
                           {timeLabel}
                         </span>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() =>
-                              startTransition(async () => {
-                                const res = await deleteProjectMessageAction(msg.id, project.slug);
-                                if (!res.ok) setFeedback({ ok: false, text: res.message });
-                              })
-                            }
-                            aria-label="Delete message"
-                            className="text-[var(--fg-muted)] hover:text-[var(--brand-mark)] cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
                       </div>
 
                       <div

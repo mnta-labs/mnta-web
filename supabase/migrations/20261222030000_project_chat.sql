@@ -28,10 +28,6 @@ create policy "project_messages: workspace insert"
   with check ((select public.is_workspace_member()) and author_id = (select auth.uid()));
 
 drop policy if exists "project_messages: author or pm/admin delete" on public.project_messages;
-create policy "project_messages: author or pm/admin delete"
-  on public.project_messages for delete
-  to authenticated
-  using (author_id = (select auth.uid()) or (select public.is_pm_or_admin()));
 
 do $$
 begin

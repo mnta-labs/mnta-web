@@ -691,16 +691,3 @@ export async function sendProjectMessageAction(
   revalidatePath(`/admin/workspace/${projectSlug}`);
   return { ok: true, message: "Message sent." };
 }
-
-export async function deleteProjectMessageAction(
-  messageId: string,
-  projectSlug: string,
-): Promise<ActionResult> {
-  await requireWorkspaceUser();
-  const supabase = await createServerSupabaseClient();
-  const { error } = await supabase.from("project_messages").delete().eq("id", messageId);
-  if (error) return { ok: false, message: error.message };
-
-  revalidatePath(`/admin/workspace/${projectSlug}`);
-  return { ok: true, message: "Message deleted." };
-}
