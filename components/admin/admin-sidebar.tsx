@@ -61,12 +61,6 @@ const WORKSPACE_NAV: NavItem[] = [
     exact: true,
   },
   {
-    href: "/admin/profile",
-    label: "My Profile",
-    icon: UserCircle,
-    roles: ["admin", "pm", "member"],
-  },
-  {
     href: "/admin",
     label: "Overview",
     icon: LayoutDashboard,
@@ -271,8 +265,17 @@ export function AdminSidebar({
 
       {/* Footer user & controls */}
       <div className="border-t border-[var(--border)] p-3 space-y-2.5">
-        {!collapsed && (
-          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2.5">
+        {!collapsed ? (
+          <Link
+            href="/admin/profile"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "block rounded-[2px] border bg-[var(--surface)] p-2.5 transition-colors hover:border-[var(--brand-mark)]",
+              pathname === "/admin/profile"
+                ? "border-[var(--brand-mark)]"
+                : "border-[var(--border)]",
+            )}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs font-medium text-[var(--fg)]">{fullName}</span>
               <span
@@ -285,7 +288,20 @@ export function AdminSidebar({
               </span>
             </div>
             <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--fg-muted)]">{email}</p>
-          </div>
+          </Link>
+        ) : (
+          <Link
+            href="/admin/profile"
+            title={`${fullName} (${role}) — My Profile`}
+            className={cn(
+              "flex items-center justify-center rounded-[2px] border bg-[var(--surface)] p-1.5 transition-colors hover:border-[var(--brand-mark)]",
+              pathname === "/admin/profile"
+                ? "border-[var(--brand-mark)] text-[var(--fg)]"
+                : "border-[var(--border)] text-[var(--fg-muted)]",
+            )}
+          >
+            <UserCircle className="h-4 w-4" />
+          </Link>
         )}
 
         <div
