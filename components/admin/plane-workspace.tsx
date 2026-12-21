@@ -57,7 +57,7 @@ import {
   upsertFundingMilestoneAction,
   upsertFundingUpdateAction,
 } from "@/app/admin/actions";
-import { cn, formatDateEn, formatIdr } from "@/lib/utils";
+import { cn, formatDateEn, formatIdr, safeHref } from "@/lib/utils";
 import type {
   FundingBudgetItemRow,
   FundingDeliverableRow,
@@ -1559,7 +1559,7 @@ return (
                         </Button>
                       ) : (
                         <a
-                          href={doc.url}
+                          href={safeHref(doc.url) ?? "#"}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] px-3 py-1.5 text-xs hover:border-[var(--brand-mark)]"

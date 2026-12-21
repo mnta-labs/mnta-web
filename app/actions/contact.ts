@@ -3,7 +3,7 @@
 import crypto from "node:crypto";
 import { headers } from "next/headers";
 import { contactFormSchema } from "@/lib/validations/schemas";
-import { createPublicSupabaseClient } from "@/lib/supabase/server";
+import { createServiceSupabaseClient } from "@/lib/supabase/server";
 
 export interface ContactActionState {
   status: "idle" | "success" | "error";
@@ -14,9 +14,12 @@ export interface ContactActionState {
 const RATE_LIMIT_WINDOW_MINUTES = 10;
 const RATE_LIMIT_MAX_MESSAGES = 3;
 
-function hashClientIp(ip: string): string {
-  const salt = process.env.CONTACT_IP_SALT || "mnta-default-salt";
-  return crypto.createHash("sha256").update(`${salt}:${ip}`).digest("hex");
+function hashClientIp(ip: string): string | null {
+  // Secret key for the HMAC. Never fall back to a hard-coded value: a public salt
+  // would make the stored IP hashes trivially reversible (IPv4 space is tiny).
+  const secret = process.env.CONTACT_IP_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) return null;
+  return crypto.createHmac("sha256", secret).update(ip).digest("hex");
 }
 
 export async function submitContactMessage(
@@ -66,14 +69,40 @@ export async function submitContactMessage(
   const ip = forwardedFor || realIp || "unknown";
   const ipHash = hashClientIp(ip);
 
-  const supabase = createPublicSupabaseClient();
+  // Writes go through the service role on the server only. The public (anon) role has no
+  // INSERT policy on contact_messages, so nobody can bypass the rate limit by calling
+  // the REST API directly with the publishable key.
+  let supabase;
+  try {
+    supabase = createServiceSupabaseClient();
+  } catch {
+    return {
+      status: "error",
+      message: "Backend configuration is not available yet.",
+    };
+  }
+
+  if (!ipHash) {
+    return {
+      status: "error",
+      message: "Backend configuration is not available yet.",
+    };
+  }
 
   const { data: recentCount, error: rateError } = await supabase.rpc("contact_recent_count", {
     p_ip_hash: ipHash,
     p_minutes: RATE_LIMIT_WINDOW_MINUTES,
   });
 
-  if (!rateError && typeof recentCount === "number" && recentCount >= RATE_LIMIT_MAX_MESSAGES) {
+  // Fail closed: if the limiter cannot answer, do not accept the message.
+  if (rateError || typeof recentCount !== "number") {
+    return {
+      status: "error",
+      message: "Could not send message. Please email us directly.",
+    };
+  }
+
+  if (recentCount >= RATE_LIMIT_MAX_MESSAGES) {
     return {
       status: "error",
       message: "Too many messages sent recently. Please try again in a few minutes.",

@@ -2,6 +2,15 @@ import "server-only";
 import { getSiteUrl } from "@/lib/env";
 import type { WorkspaceRole } from "@/types/content";
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 interface SendInviteParams {
   toEmail: string;
   fullName: string;
@@ -10,11 +19,14 @@ interface SendInviteParams {
 }
 
 export async function sendResendWorkspaceInvite({
-  toEmail,
-  fullName,
+  toEmail: rawEmail,
+  fullName: rawName,
   role,
-  tempPassword,
+  tempPassword: rawPassword,
 }: SendInviteParams): Promise<{ sent: boolean; provider: "resend" | "none"; error?: string }> {
+  const toEmail = escapeHtml(rawEmail);
+  const fullName = escapeHtml(rawName);
+  const tempPassword = rawPassword ? escapeHtml(rawPassword) : undefined;
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     return { sent: false, provider: "none" };
@@ -107,7 +119,7 @@ export async function sendResendWorkspaceInvite({
       },
       body: JSON.stringify({
         from: fromEmail,
-        to: [toEmail],
+        to: [rawEmail],
         subject: "You have been invited to MNTA Workspace",
         html,
       }),

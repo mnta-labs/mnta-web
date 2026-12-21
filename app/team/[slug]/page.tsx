@@ -7,7 +7,7 @@ import { SiteNavbar } from "@/components/site-navbar";
 import { SiteFooter } from "@/components/site-footer";
 import { TransitionLink } from "@/components/motion/transition-link";
 import { getActiveTeamMemberBySlug, getActiveTeamMembers, getSiteSettings } from "@/lib/data/public";
-import { getPublicStorageUrl } from "@/lib/utils";
+import { getPublicStorageUrl, safeHref } from "@/lib/utils";
 
 interface TeamDetailProps {
   params: Promise<{ slug: string }>;
@@ -99,7 +99,7 @@ export default async function TeamDetailPage({ params }: TeamDetailProps) {
                 <div className="mt-6 flex flex-wrap gap-3">
                   {member.linkedin_url && (
                     <a
-                      href={member.linkedin_url}
+                      href={safeHref(member.linkedin_url) ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-[2px] border border-[var(--border)] px-3 py-1.5 font-mono text-xs uppercase tracking-wider hover:border-[var(--brand-mark)]"
@@ -109,7 +109,7 @@ export default async function TeamDetailPage({ params }: TeamDetailProps) {
                   )}
                   {member.github_url && (
                     <a
-                      href={member.github_url}
+                      href={safeHref(member.github_url) ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-[2px] border border-[var(--border)] px-3 py-1.5 font-mono text-xs uppercase tracking-wider hover:border-[var(--brand-mark)]"
@@ -119,7 +119,7 @@ export default async function TeamDetailPage({ params }: TeamDetailProps) {
                   )}
                   {member.instagram_url && (
                     <a
-                      href={member.instagram_url}
+                      href={safeHref(member.instagram_url) ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-[2px] border border-[var(--border)] px-3 py-1.5 font-mono text-xs uppercase tracking-wider hover:border-[var(--brand-mark)]"

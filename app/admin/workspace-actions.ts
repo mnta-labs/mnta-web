@@ -7,6 +7,7 @@ import { CACHE_TAGS } from "@/lib/data/public";
 import { sendResendWorkspaceInvite } from "@/lib/email";
 import { getSiteUrl } from "@/lib/env";
 import { createR2PresignedUrl, isR2Configured } from "@/lib/r2";
+import { teamMemberSchema } from "@/lib/validations/schemas";
 import { createServerSupabaseClient, createServiceSupabaseClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/app/admin/actions";
 import type { IssuePriority, IssueState, WorkspaceRole } from "@/types/content";
@@ -288,6 +289,23 @@ export async function resetWorkspacePasswordAction(
     message: "Temporary password reset. User will be forced to change it on next sign-in.",
   };
 }
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const R2_KEY_RE = /^projects\/[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,200}$/i;
+const IMAGE_EXT_BY_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+
+const teamProfileSyncSchema = teamMemberSchema.pick({
+  bio: true,
+  linkedin_url: true,
+  github_url: true,
+  instagram_url: true,
+});
 
 // -----------------------------------------------------------------------------
 // NOTIFICATION HELPER
@@ -622,14 +640,17 @@ export async function updateMyProfileAction(formData: FormData): Promise<ActionR
     return { ok: false, message: "Full name must be between 2 and 120 characters." };
   }
 
-  let avatarPath = String(formData.get("existing_avatar_path") ?? "").trim() || null;
+  let avatarPath: string | null = null;
   const photoFile = formData.get("photo");
 
   if (photoFile instanceof File && photoFile.size > 0) {
     if (photoFile.size > 5 * 1024 * 1024) {
       return { ok: false, message: "Photo must be 5 MB or smaller." };
     }
-    const ext = photoFile.name.split(".").pop()?.toLowerCase() || "jpg";
+    const ext = IMAGE_EXT_BY_MIME[photoFile.type];
+    if (!ext) {
+      return { ok: false, message: "Photo must be a JPG, PNG, WebP, or AVIF image." };
+    }
     const fileName = `avatars/${session.user.id}-${Date.now()}.${ext}`;
     const { error: uploadErr } = await supabase.storage
       .from("team-photos")
@@ -655,10 +676,22 @@ export async function updateMyProfileAction(formData: FormData): Promise<ActionR
   if (syncToTeam && session.teamMemberId) {
     try {
       const serviceClient = createServiceSupabaseClient();
-      const bio = String(formData.get("bio") ?? "").trim() || null;
-      const linkedin = String(formData.get("linkedin_url") ?? "").trim() || null;
-      const github = String(formData.get("github_url") ?? "").trim() || null;
-      const instagram = String(formData.get("instagram_url") ?? "").trim() || null;
+      const parsedTeam = teamProfileSyncSchema.safeParse({
+        bio: String(formData.get("bio") ?? ""),
+        linkedin_url: String(formData.get("linkedin_url") ?? ""),
+        github_url: String(formData.get("github_url") ?? ""),
+        instagram_url: String(formData.get("instagram_url") ?? ""),
+      });
+      if (!parsedTeam.success) {
+        return {
+          ok: false,
+          message: `Workspace profile saved, but the studio team profile was not updated: ${parsedTeam.error.issues[0]?.message ?? "invalid link"}`,
+        };
+      }
+      const bio = parsedTeam.data.bio || null;
+      const linkedin = parsedTeam.data.linkedin_url ?? null;
+      const github = parsedTeam.data.github_url ?? null;
+      const instagram = parsedTeam.data.instagram_url ?? null;
 
       await serviceClient
         .from("team_members")
@@ -751,6 +784,16 @@ export async function createProjectDocumentAction(payload: {
     return { ok: false, message: "External link must start with http:// or https://" };
   }
 
+  if (
+    parsed.data.storage_provider === "r2" &&
+    !parsed.data.url.startsWith(`projects/${parsed.data.project_id}/`)
+  ) {
+    return { ok: false, message: "Invalid file reference for this project." };
+  }
+  if (parsed.data.storage_provider === "r2" && !R2_KEY_RE.test(parsed.data.url)) {
+    return { ok: false, message: "Invalid file reference." };
+  }
+
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("project_documents").insert({
     project_id: parsed.data.project_id,
@@ -791,12 +834,21 @@ export async function getR2UploadUrlAction(
   if (!isR2Configured()) {
     return { ok: false, message: "Cloudflare R2 is not configured." };
   }
-  if (typeof fileSizeBytes === "number" && fileSizeBytes > 25 * 1024 * 1024) {
-    return { ok: false, message: "File must be 25 MB or smaller." };
+  if (!UUID_RE.test(projectId)) {
+    return { ok: false, message: "Invalid project." };
   }
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-");
+  if (
+    typeof fileSizeBytes !== "number" ||
+    !Number.isFinite(fileSizeBytes) ||
+    fileSizeBytes <= 0 ||
+    fileSizeBytes > MAX_UPLOAD_BYTES
+  ) {
+    return { ok: false, message: "File must be between 1 byte and 25 MB." };
+  }
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/\.{2,}/g, ".").slice(-120);
   const objectKey = `projects/${projectId}/${Date.now()}-${safeName}`;
-  const uploadUrl = createR2PresignedUrl("PUT", objectKey, 900);
+  // Content-Length is part of the signature, so the 25 MB cap is enforced by R2 itself.
+  const uploadUrl = createR2PresignedUrl("PUT", objectKey, 900, Math.floor(fileSizeBytes));
   if (!uploadUrl) {
     return { ok: false, message: "Failed to generate R2 upload URL." };
   }
@@ -807,7 +859,21 @@ export async function getR2DownloadUrlAction(
   objectKey: string,
 ): Promise<{ ok: boolean; downloadUrl?: string; message?: string }> {
   await requireWorkspaceUser();
-  const downloadUrl = createR2PresignedUrl("GET", objectKey, 900);
+  if (!R2_KEY_RE.test(objectKey)) {
+    return { ok: false, message: "Invalid file reference." };
+  }
+  // Only sign downloads for files that are registered in the project vault.
+  const supabase = await createServerSupabaseClient();
+  const { data: doc } = await supabase
+    .from("project_documents")
+    .select("id")
+    .eq("storage_provider", "r2")
+    .eq("url", objectKey)
+    .maybeSingle();
+  if (!doc) {
+    return { ok: false, message: "File not found." };
+  }
+  const downloadUrl = createR2PresignedUrl("GET", objectKey, 300);
   if (!downloadUrl) {
     return { ok: false, message: "Cloudflare R2 is not configured." };
   }

@@ -6,7 +6,7 @@ import { PhotoFrame } from "@/components/photo-frame";
 import { SectionTone } from "@/components/motion/section-tone";
 import { TransitionLink } from "@/components/motion/transition-link";
 import { DURATIONS, EASINGS, STAGGERS, VIEWPORT } from "@/lib/motion";
-import { getPublicStorageUrl } from "@/lib/utils";
+import { getPublicStorageUrl, safeHref } from "@/lib/utils";
 import type { TeamMemberRow } from "@/types/content";
 
 interface TeamSectionProps {
@@ -99,7 +99,7 @@ export function TeamSection({ team }: TeamSectionProps) {
                   <div className="mt-2 flex flex-wrap gap-3 font-mono text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">
                     {member.linkedin_url && (
                       <a
-                        href={member.linkedin_url}
+                        href={safeHref(member.linkedin_url) ?? "#"}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hover:text-[var(--fg)]"
@@ -109,7 +109,7 @@ export function TeamSection({ team }: TeamSectionProps) {
                     )}
                     {member.github_url && (
                       <a
-                        href={member.github_url}
+                        href={safeHref(member.github_url) ?? "#"}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hover:text-[var(--fg)]"
@@ -119,7 +119,7 @@ export function TeamSection({ team }: TeamSectionProps) {
                     )}
                     {member.instagram_url && (
                       <a
-                        href={member.instagram_url}
+                        href={safeHref(member.instagram_url) ?? "#"}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="hover:text-[var(--fg)]"

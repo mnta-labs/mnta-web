@@ -46,6 +46,7 @@ export function createR2PresignedUrl(
   method: "PUT" | "GET",
   objectKey: string,
   expiresSeconds = 900,
+  contentLength?: number,
 ): string | null {
   const cfg = getR2Config();
   if (!cfg) return null;
@@ -62,18 +63,22 @@ export function createR2PresignedUrl(
   const credential = `${cfg.accessKeyId}/${credentialScope}`;
   const canonicalUri = `/${cfg.bucketName}/${encodeS3Path(objectKey)}`;
 
+  const signContentLength = method === "PUT" && typeof contentLength === "number";
+  const signedHeaders = signContentLength ? "content-length;host" : "host";
+
   const queryParams = new URLSearchParams({
     "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
     "X-Amz-Credential": credential,
     "X-Amz-Date": amzDate,
     "X-Amz-Expires": String(expiresSeconds),
-    "X-Amz-SignedHeaders": "host",
+    "X-Amz-SignedHeaders": signedHeaders,
   });
   queryParams.sort();
   const canonicalQuery = queryParams.toString();
 
-  const canonicalHeaders = `host:${host}\n`;
-  const signedHeaders = "host";
+  const canonicalHeaders = signContentLength
+    ? `content-length:${contentLength}\nhost:${host}\n`
+    : `host:${host}\n`;
   const payloadHash = "UNSIGNED-PAYLOAD";
 
   const canonicalRequest = [

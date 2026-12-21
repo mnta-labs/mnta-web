@@ -6,7 +6,7 @@ import { animate, motion, useInView, useReducedMotion } from "motion/react";
 import { ArrowUpRight, FileText } from "lucide-react";
 import { PhotoFrame } from "@/components/photo-frame";
 import { DURATIONS, EASINGS, STAGGERS, VIEWPORT } from "@/lib/motion";
-import { formatDateEn, formatFileSize, formatIdr, getPublicStorageUrl } from "@/lib/utils";
+import { formatDateEn, formatFileSize, formatIdr, getPublicStorageUrl, safeHref } from "@/lib/utils";
 import type { FundingBundle } from "@/types/content";
 
 interface FundingViewProps {
@@ -111,8 +111,8 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
   const overallCompletion =
     milestones.length > 0
       ? Math.round(
-          milestones.reduce((sum, m) => sum + Number(m.progress || 0), 0) / milestones.length,
-        )
+        milestones.reduce((sum, m) => sum + Number(m.progress || 0), 0) / milestones.length,
+      )
       : 0;
 
   return (
@@ -348,13 +348,12 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                       {/* Timeline node */}
                       <span
                         aria-hidden="true"
-                        className={`absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full border sm:-left-[37px] ${
-                          isCompleted
+                        className={`absolute -left-[27px] top-1.5 h-2.5 w-2.5 rounded-full border sm:-left-[37px] ${isCompleted
                             ? "border-[var(--fg)] bg-[var(--fg)]"
                             : m.status === "in_progress"
                               ? "border-[var(--brand-mark)] bg-[var(--bg)]"
                               : "border-[var(--border-strong)] bg-[var(--bg)]"
-                        }`}
+                          }`}
                       />
 
                       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
@@ -412,7 +411,7 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                       {d.url ? (
                         isExternal ? (
                           <a
-                            href={d.url}
+                            href={safeHref(d.url) ?? "#"}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-wider text-[var(--fg)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--brand-mark)]"
@@ -422,7 +421,7 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                           </a>
                         ) : (
                           <Link
-                            href={d.url}
+                            href={safeHref(d.url) ?? "#"}
                             className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-wider text-[var(--fg)] underline decoration-[var(--border)] underline-offset-4 hover:decoration-[var(--brand-mark)]"
                           >
                             View

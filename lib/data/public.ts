@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { safeHref } from "@/lib/utils";
 import { createPublicSupabaseClient } from "@/lib/supabase/server";
 import type {
   AboutSettings,
@@ -89,7 +90,8 @@ function parseLinks(raw: unknown): ProjectLink[] {
       typeof item === "object" &&
       item !== null &&
       typeof (item as ProjectLink).label === "string" &&
-      typeof (item as ProjectLink).url === "string",
+      typeof (item as ProjectLink).url === "string" &&
+      safeHref((item as ProjectLink).url) !== null,
   );
 }
 

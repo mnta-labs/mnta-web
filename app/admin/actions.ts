@@ -378,6 +378,11 @@ export async function updateSiteSettingAction(
     social: siteSettingsSocialSchema,
   };
 
+  // `key` comes from the client at runtime, so never trust the TypeScript type alone.
+  if (!Object.prototype.hasOwnProperty.call(schemaMap, key)) {
+    return { ok: false, message: "Invalid settings key." };
+  }
+
   const parsed = schemaMap[key].safeParse(value);
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid settings." };

@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { submitContactMessage, type ContactActionState } from "@/app/actions/contact";
 import { Button } from "@/components/ui/button";
 import { DURATIONS, EASINGS } from "@/lib/motion";
+import { safeHref } from "@/lib/utils";
 import type { ContactSettings, SocialSettings } from "@/types/content";
 
 interface ContactSectionProps {
@@ -195,7 +196,7 @@ export function ContactSection({ contact, social }: ContactSectionProps) {
                 {contact.address ? (
                   <a
                     href={
-                      contact.maps_url ||
+                      safeHref(contact.maps_url) ??
                       `https://maps.google.com/?q=${encodeURIComponent(contact.address)}`
                     }
                     target="_blank"
@@ -216,7 +217,7 @@ export function ContactSection({ contact, social }: ContactSectionProps) {
                   {socialLinks.map((item) => (
                     <a
                       key={item.label}
-                      href={item.url}
+                      href={safeHref(item.url) ?? "#"}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-[2px] border border-[var(--border)] px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider text-[var(--fg-muted)] transition-colors hover:border-[var(--brand-mark)] hover:text-[var(--fg)]"
