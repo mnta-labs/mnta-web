@@ -6,7 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { PhotoFrame } from "@/components/photo-frame";
 import { SectionTone } from "@/components/motion/section-tone";
 import { TransitionLink } from "@/components/motion/transition-link";
-import { DURATIONS, EASINGS, VIEWPORT } from "@/lib/motion";
+import { DURATIONS, EASINGS } from "@/lib/motion";
 import { cn, getPublicStorageUrl } from "@/lib/utils";
 import type { ProjectCategory, ProjectStatus, ProjectWithDetails } from "@/types/content";
 
@@ -227,8 +227,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                                 ? { opacity: 1 }
                                 : { clipPath: "inset(0 0 100% 0)" }
                             }
-                            whileInView={{ clipPath: "inset(0 0 0% 0)" }}
-                            viewport={VIEWPORT}
+                            animate={{ clipPath: "inset(0 0 0% 0)" }}
                             transition={{
                               duration: DURATIONS.reveal,
                               delay: prefersReduced ? 0 : Math.min(index, 2) * 0.08,
