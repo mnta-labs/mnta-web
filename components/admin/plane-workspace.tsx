@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  BarChart3,
+  Calendar,
   CheckCircle2,
   Circle,
   Clock,
   ExternalLink,
   FileText,
+  GanttChart,
   Landmark,
   LayoutGrid,
   Link2,
@@ -17,13 +20,20 @@ import {
   MessagesSquare,
   Milestone,
   Newspaper,
+  PenTool,
   Plus,
   Send,
+  Table2,
   Trash2,
   Upload,
   X,
   XCircle,
 } from "lucide-react";
+import { ProjectCalendarView } from "@/components/admin/workspace/project-calendar-view";
+import { ProjectGanttView } from "@/components/admin/workspace/project-gantt-view";
+import { ProjectOverviewView } from "@/components/admin/workspace/project-overview-view";
+import { ProjectTableView } from "@/components/admin/workspace/project-table-view";
+import { ProjectWhiteboardView } from "@/components/admin/workspace/project-whiteboard-view";
 import { Button } from "@/components/ui/button";
 import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
@@ -79,10 +89,22 @@ interface PlaneWorkspaceProps {
   budgetItems: FundingBudgetItemRow[];
   initialDocuments: ProjectDocumentRow[];
   initialMessages: ProjectMessageRow[];
+  initialWhiteboard: unknown[];
   r2Enabled: boolean;
 }
 
-type WorkspaceTab = "board" | "list" | "chat" | "milestones" | "funding" | "documents";
+type WorkspaceTab =
+  | "overview"
+  | "board"
+  | "list"
+  | "table"
+  | "calendar"
+  | "gantt"
+  | "whiteboard"
+  | "chat"
+  | "milestones"
+  | "funding"
+  | "documents";
 
 const ISSUE_STATES: { id: IssueState; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "backlog", label: "Backlog", icon: Circle },
@@ -123,6 +145,7 @@ export function PlaneWorkspace({
   budgetItems,
   initialDocuments,
   initialMessages,
+  initialWhiteboard,
   r2Enabled,
 }: PlaneWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("board");
@@ -524,9 +547,8 @@ export function PlaneWorkspace({
       {feedback && (
         <div
           role="status"
-          className={`border-l-2 bg-[var(--surface)] px-4 py-3 text-xs ${
-            feedback.ok ? "border-emerald-500" : "border-[var(--brand-mark)]"
-          }`}
+          className={`border-l-2 bg-[var(--surface)] px-4 py-3 text-xs ${feedback.ok ? "border-emerald-500" : "border-[var(--brand-mark)]"
+            }`}
         >
           {feedback.text}
         </div>
@@ -536,8 +558,13 @@ export function PlaneWorkspace({
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
         <div className="flex gap-1 overflow-x-auto">
           {[
+            { id: "overview" as const, label: "Overview", icon: BarChart3 },
             { id: "board" as const, label: "Board", icon: LayoutGrid },
             { id: "list" as const, label: "List", icon: List },
+            { id: "table" as const, label: "Table", icon: Table2 },
+            { id: "calendar" as const, label: "Calendar", icon: Calendar },
+            { id: "gantt" as const, label: "Gantt", icon: GanttChart },
+            { id: "whiteboard" as const, label: "Whiteboard", icon: PenTool },
             {
               id: "chat" as const,
               label: `Team Chat (${chatMessages.length})`,
@@ -545,17 +572,17 @@ export function PlaneWorkspace({
             },
             {
               id: "milestones" as const,
-              label: `Milestones & Deliverables (${milestones.length})`,
+              label: `Milestones (${milestones.length})`,
               icon: Milestone,
             },
             {
               id: "funding" as const,
-              label: `Funding & Updates (${updates.length})`,
+              label: `Funding (${updates.length})`,
               icon: Newspaper,
             },
             {
               id: "documents" as const,
-              label: `Documents & Files (${initialDocuments.length})`,
+              label: `Files (${initialDocuments.length})`,
               icon: FileText,
             },
           ].map((item) => {
@@ -579,41 +606,54 @@ export function PlaneWorkspace({
           })}
         </div>
 
-        {(tab === "board" || tab === "list") && (
-          <div className="flex flex-wrap items-center gap-2 pb-2">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter issues..."
-              className="h-8 w-40 text-xs"
-            />
-            <select
-              value={priorityFilter}
-              onChange={(e) => setPriorityFilter(e.target.value as IssuePriority | "all")}
-              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-            >
-              <option value="all">All Priorities</option>
-              <option value="urgent">Urgent</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-              <option value="none">None</option>
-            </select>
-            <select
-              value={assigneeFilter}
-              onChange={(e) => setAssigneeFilter(e.target.value)}
-              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-            >
-              <option value="all">All Assignees</option>
-              {workspaceUsers.map((u) => (
-                <option key={u.user_id} value={u.user_id}>
-                  {u.full_name || u.email}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+          {(tab === "board" || tab === "list" || tab === "table") && (
+            <div className="flex flex-wrap items-center gap-2 pb-2">
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter issues..."
+                className="h-8 w-40 text-xs"
+              />
+              <select
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value as IssuePriority | "all")}
+                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+              >
+                <option value="all">All Priorities</option>
+                <option value="urgent">Urgent</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="none">None</option>
+              </select>
+              <select
+                value={assigneeFilter}
+                onChange={(e) => setAssigneeFilter(e.target.value)}
+                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+              >
+                <option value="all">All Assignees</option>
+                {workspaceUsers.map((u) => (
+                  <option key={u.user_id} value={u.user_id}>
+                    {u.full_name || u.email}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
       </div>
+
+      {/* TAB 0: OVERVIEW & WORKLOAD */}
+      {tab === "overview" && (
+        <ProjectOverviewView
+          project={project}
+          projectKey={projectKey}
+          issues={initialIssues}
+          workspaceUsers={workspaceUsers}
+          milestones={milestones}
+          fundingProgram={fundingProgram}
+          onOpenIssue={openEditIssueModal}
+        />
+      )}
 
       {/* TAB 1: KANBAN BOARD */}
       {tab === "board" && (
@@ -811,6 +851,51 @@ export function PlaneWorkspace({
             )}
           </div>
         </div>
+      )}
+
+      {/* TAB 2B: CLICKUP-STYLE TABLE VIEW */}
+      {tab === "table" && (
+        <ProjectTableView
+          projectId={project.id}
+          projectSlug={project.slug}
+          projectKey={projectKey}
+          issues={filteredIssues}
+          workspaceUsers={workspaceUsers}
+          milestones={milestones}
+          onOpenIssue={openEditIssueModal}
+          onFeedback={setFeedback}
+        />
+      )}
+
+      {/* TAB 2C: CALENDAR VIEW */}
+      {tab === "calendar" && (
+        <ProjectCalendarView
+          projectKey={projectKey}
+          issues={initialIssues}
+          milestones={milestones}
+          onOpenIssue={openEditIssueModal}
+        />
+      )}
+
+      {/* TAB 2D: CLICKUP-STYLE GANTT VIEW */}
+      {tab === "gantt" && (
+        <ProjectGanttView
+          projectKey={projectKey}
+          issues={initialIssues}
+          milestones={milestones}
+          onOpenIssue={openEditIssueModal}
+        />
+      )}
+
+      {/* TAB 2E: INTERACTIVE WHITEBOARD */}
+      {tab === "whiteboard" && (
+        <ProjectWhiteboardView
+          projectId={project.id}
+          projectSlug={project.slug}
+          projectTitle={project.title}
+          initialElements={initialWhiteboard}
+          onFeedback={setFeedback}
+        />
       )}
 
       {/* TAB 3: TEAM-ONLY PROJECT CHAT */}
@@ -1271,12 +1356,12 @@ export function PlaneWorkspace({
                 onChange={(e) =>
                   setDocCategory(
                     e.target.value as
-                      | "gdd"
-                      | "design"
-                      | "build"
-                      | "legal_funding"
-                      | "reference"
-                      | "general",
+                    | "gdd"
+                    | "design"
+                    | "build"
+                    | "legal_funding"
+                    | "reference"
+                    | "general",
                   )
                 }
                 className="flex h-10 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
@@ -1576,7 +1661,7 @@ export function PlaneWorkspace({
 
               <div className="flex items-center justify-between pt-2">
                 {editingIssue &&
-                (isPmOrAdmin || editingIssue.reporter_id === currentUser.id) ? (
+                  (isPmOrAdmin || editingIssue.reporter_id === currentUser.id) ? (
                   <Button
                     type="button"
                     variant="outline"

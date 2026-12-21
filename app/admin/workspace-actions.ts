@@ -691,3 +691,30 @@ export async function sendProjectMessageAction(
   revalidatePath(`/admin/workspace/${projectSlug}`);
   return { ok: true, message: "Message sent." };
 }
+
+// -----------------------------------------------------------------------------
+// PROJECT WHITEBOARD
+// -----------------------------------------------------------------------------
+export async function saveProjectWhiteboardAction(
+  projectId: string,
+  projectSlug: string,
+  strokes: unknown[],
+): Promise<ActionResult> {
+  const session = await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+
+  const { error } = await supabase.from("project_whiteboards").upsert(
+    {
+      project_id: projectId,
+      snapshot_data: strokes as never,
+      updated_by: session.user.id,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "project_id" },
+  );
+
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePath(`/admin/workspace/${projectSlug}`);
+  return { ok: true, message: "Whiteboard saved." };
+}

@@ -29,6 +29,7 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
     { data: allFundingPrograms },
     { data: documents },
     { data: projectMessages },
+    { data: whiteboard },
   ] =
     await Promise.all([
       supabase
@@ -54,6 +55,11 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
         .eq("project_id", project.id)
         .order("created_at", { ascending: true })
         .limit(200),
+      supabase
+        .from("project_whiteboards")
+        .select("*")
+        .eq("project_id", project.id)
+        .maybeSingle(),
     ]);
 
   const issueIds = (issues ?? []).map((i) => i.id);
@@ -118,6 +124,7 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
       budgetItems={budgetItems ?? []}
       initialDocuments={documents ?? []}
       initialMessages={projectMessages ?? []}
+      initialWhiteboard={Array.isArray(whiteboard?.snapshot_data) ? whiteboard.snapshot_data : []}
       r2Enabled={isR2Configured()}
     />
   );

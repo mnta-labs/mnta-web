@@ -556,6 +556,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      project_whiteboards: {
+        Row: {
+          project_id: string;
+          snapshot_data: Json;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          project_id: string;
+          snapshot_data?: Json;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          project_id?: string;
+          snapshot_data?: Json;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       project_messages: {
         Row: {
           author_id: string;
