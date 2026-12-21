@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -194,6 +194,7 @@ export function PlaneWorkspace({
   const [deletedMessageIds, setDeletedMessageIds] = useState<string[]>([]);
   const [chatDraft, setChatDraft] = useState("");
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatChannelId = useId();
 
   const chatMessages = useMemo(() => {
     const deletedSet = new Set(deletedMessageIds);
@@ -212,7 +213,7 @@ export function PlaneWorkspace({
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
     const channel = supabase
-      .channel(`project-chat-${project.id}`)
+      .channel(`project-chat-${project.id}-${chatChannelId}`)
       .on(
         "postgres_changes",
         {
@@ -250,1325 +251,910 @@ export function PlaneWorkspace({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [project.id]);
+}, [project.id, chatChannelId]);
 
-  useEffect(() => {
-    if (tab === "chat") {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+useEffect(() => {
+  if (tab === "chat") {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }
+}, [chatMessages.length, tab]);
+
+const isPmOrAdmin = currentUser.role === "admin" || currentUser.role === "pm";
+const projectKey = project.project_key || project.slug.slice(0, 3).toUpperCase();
+
+const userMap = useMemo(
+  () => new Map(workspaceUsers.map((u) => [u.user_id, u])),
+  [workspaceUsers],
+);
+const milestoneMap = useMemo(
+  () => new Map(milestones.map((m) => [m.id, m])),
+  [milestones],
+);
+
+const filteredIssues = useMemo(() => {
+  return initialIssues.filter((issue) => {
+    if (stateFilter !== "all" && issue.state !== stateFilter) return false;
+    if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
+    if (assigneeFilter !== "all") {
+      const ids =
+        issue.assignee_ids && issue.assignee_ids.length > 0
+          ? issue.assignee_ids
+          : issue.assignee_id
+            ? [issue.assignee_id]
+            : [];
+      if (!ids.includes(assigneeFilter)) return false;
     }
-  }, [chatMessages.length, tab]);
-
-  const isPmOrAdmin = currentUser.role === "admin" || currentUser.role === "pm";
-  const projectKey = project.project_key || project.slug.slice(0, 3).toUpperCase();
-
-  const userMap = useMemo(
-    () => new Map(workspaceUsers.map((u) => [u.user_id, u])),
-    [workspaceUsers],
-  );
-  const milestoneMap = useMemo(
-    () => new Map(milestones.map((m) => [m.id, m])),
-    [milestones],
-  );
-
-  const filteredIssues = useMemo(() => {
-    return initialIssues.filter((issue) => {
-      if (stateFilter !== "all" && issue.state !== stateFilter) return false;
-      if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
-      if (assigneeFilter !== "all") {
-        const ids =
-          issue.assignee_ids && issue.assignee_ids.length > 0
-            ? issue.assignee_ids
-            : issue.assignee_id
-              ? [issue.assignee_id]
-              : [];
-        if (!ids.includes(assigneeFilter)) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      const code = `${projectKey}-${issue.sequence_id}`.toLowerCase();
+      if (
+        !issue.title.toLowerCase().includes(q) &&
+        !code.includes(q) &&
+        !issue.description.toLowerCase().includes(q)
+      ) {
+        return false;
       }
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const code = `${projectKey}-${issue.sequence_id}`.toLowerCase();
-        if (
-          !issue.title.toLowerCase().includes(q) &&
-          !code.includes(q) &&
-          !issue.description.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
-      }
-      return true;
+    }
+    return true;
+  });
+}, [initialIssues, stateFilter, priorityFilter, assigneeFilter, search, projectKey]);
+
+function openNewIssueModal(defaultState: IssueState = "todo") {
+  setEditingIssue(null);
+  setFormTitle("");
+  setFormDesc("");
+  setFormState(defaultState);
+  setFormPriority("medium");
+  setFormAssignees([]);
+  setFormMilestone("");
+  setFormDeliverable("");
+  setFormDueDate("");
+  setFormLabels("");
+  setCommentText("");
+  setModalOpen(true);
+}
+
+function openEditIssueModal(issue: ProjectIssueRow) {
+  setEditingIssue(issue);
+  setFormTitle(issue.title);
+  setFormDesc(issue.description);
+  setFormState(issue.state);
+  setFormPriority(issue.priority);
+  setFormAssignees(
+    issue.assignee_ids && issue.assignee_ids.length > 0
+      ? issue.assignee_ids
+      : issue.assignee_id
+        ? [issue.assignee_id]
+        : [],
+  );
+  setFormMilestone(issue.milestone_id ?? "");
+  setFormDeliverable(issue.deliverable_id ?? "");
+  setFormDueDate(issue.due_date ?? "");
+  setFormLabels((issue.labels ?? []).join(", "));
+  setCommentText("");
+  setModalOpen(true);
+}
+
+function handleSaveIssue(e: React.FormEvent) {
+  e.preventDefault();
+  setFeedback(null);
+  const labels = formLabels
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  startTransition(async () => {
+    const res = await upsertProjectIssueAction({
+      id: editingIssue?.id,
+      project_id: project.id,
+      project_slug: project.slug,
+      title: formTitle,
+      description: formDesc,
+      state: formState,
+      priority: formPriority,
+      assignee_ids: formAssignees,
+      milestone_id: formMilestone || null,
+      deliverable_id: formDeliverable || null,
+      labels,
+      due_date: formDueDate || null,
     });
-  }, [initialIssues, stateFilter, priorityFilter, assigneeFilter, search, projectKey]);
+    setFeedback({ ok: res.ok, text: res.message });
+    if (res.ok) setModalOpen(false);
+  });
+}
 
-  function openNewIssueModal(defaultState: IssueState = "todo") {
-    setEditingIssue(null);
-    setFormTitle("");
-    setFormDesc("");
-    setFormState(defaultState);
-    setFormPriority("medium");
-    setFormAssignees([]);
-    setFormMilestone("");
-    setFormDeliverable("");
-    setFormDueDate("");
-    setFormLabels("");
-    setCommentText("");
-    setModalOpen(true);
+function handleQuickStateChange(issueId: string, nextState: IssueState) {
+  startTransition(async () => {
+    const res = await updateIssueStateAction(issueId, nextState, project.slug);
+    if (!res.ok) setFeedback({ ok: false, text: res.message });
+  });
+}
+
+function handleDeleteIssue(issueId: string) {
+  startTransition(async () => {
+    const res = await deleteProjectIssueAction(issueId, project.slug);
+    setFeedback({ ok: res.ok, text: res.message });
+    if (res.ok) setModalOpen(false);
+  });
+}
+
+function handleAddComment(e: React.FormEvent) {
+  e.preventDefault();
+  if (!editingIssue || !commentText.trim()) return;
+  startTransition(async () => {
+    const res = await addIssueCommentAction(editingIssue.id, commentText, project.slug);
+    if (res.ok) {
+      setCommentText("");
+    } else {
+      setFeedback({ ok: false, text: res.message });
+    }
+  });
+}
+
+function handleDraftUpdateFromDoneIssues() {
+  const doneIssues = initialIssues.filter((i) => i.state === "done").slice(0, 8);
+  if (doneIssues.length === 0) {
+    setUpdateBody("Completed initial tasks and milestone checks.");
+    return;
   }
+  const bullets = doneIssues.map((i) => `- [${projectKey}-${i.sequence_id}] ${i.title}`).join("\n");
+  setUpdateTitle(`${project.title} — Progress Update`);
+  setUpdateBody(`Completed work items:\n${bullets}`);
+}
 
-  function openEditIssueModal(issue: ProjectIssueRow) {
-    setEditingIssue(issue);
-    setFormTitle(issue.title);
-    setFormDesc(issue.description);
-    setFormState(issue.state);
-    setFormPriority(issue.priority);
-    setFormAssignees(
-      issue.assignee_ids && issue.assignee_ids.length > 0
-        ? issue.assignee_ids
-        : issue.assignee_id
-          ? [issue.assignee_id]
-          : [],
-    );
-    setFormMilestone(issue.milestone_id ?? "");
-    setFormDeliverable(issue.deliverable_id ?? "");
-    setFormDueDate(issue.due_date ?? "");
-    setFormLabels((issue.labels ?? []).join(", "));
-    setCommentText("");
-    setModalOpen(true);
-  }
+const issueComments = editingIssue
+  ? initialComments.filter((c) => c.issue_id === editingIssue.id)
+  : [];
 
-  function handleSaveIssue(e: React.FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-    const labels = formLabels
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+const totalBudgetPlanned = budgetItems.reduce((sum, b) => sum + b.planned_idr, 0);
+const totalBudgetUsed = budgetItems.reduce((sum, b) => sum + b.used_idr, 0);
 
-    startTransition(async () => {
-      const res = await upsertProjectIssueAction({
-        id: editingIssue?.id,
-        project_id: project.id,
-        project_slug: project.slug,
-        title: formTitle,
-        description: formDesc,
-        state: formState,
-        priority: formPriority,
-        assignee_ids: formAssignees,
-        milestone_id: formMilestone || null,
-        deliverable_id: formDeliverable || null,
-        labels,
-        due_date: formDueDate || null,
+async function handleSaveDocument(e: React.FormEvent) {
+  e.preventDefault();
+  setFeedback(null);
+
+  if (docMode === "r2") {
+    if (!docFile) {
+      setFeedback({ ok: false, text: "Select a file to upload to Cloudflare R2." });
+      return;
+    }
+    if (docFile.size > 25 * 1024 * 1024) {
+      setFeedback({ ok: false, text: "File must be 25 MB or smaller per upload." });
+      return;
+    }
+    setDocUploading(true);
+    try {
+      const presign = await getR2UploadUrlAction(project.id, docFile.name, docFile.size);
+      if (!presign.ok || !presign.uploadUrl || !presign.objectKey) {
+        setFeedback({ ok: false, text: presign.message ?? "Failed to get upload URL." });
+        return;
+      }
+      const putRes = await fetch(presign.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": docFile.type || "application/octet-stream" },
+        body: docFile,
       });
-      setFeedback({ ok: res.ok, text: res.message });
-      if (res.ok) setModalOpen(false);
-    });
-  }
-
-  function handleQuickStateChange(issueId: string, nextState: IssueState) {
-    startTransition(async () => {
-      const res = await updateIssueStateAction(issueId, nextState, project.slug);
-      if (!res.ok) setFeedback({ ok: false, text: res.message });
-    });
-  }
-
-  function handleDeleteIssue(issueId: string) {
-    startTransition(async () => {
-      const res = await deleteProjectIssueAction(issueId, project.slug);
-      setFeedback({ ok: res.ok, text: res.message });
-      if (res.ok) setModalOpen(false);
-    });
-  }
-
-  function handleAddComment(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editingIssue || !commentText.trim()) return;
-    startTransition(async () => {
-      const res = await addIssueCommentAction(editingIssue.id, commentText, project.slug);
-      if (res.ok) {
-        setCommentText("");
-      } else {
-        setFeedback({ ok: false, text: res.message });
-      }
-    });
-  }
-
-  function handleDraftUpdateFromDoneIssues() {
-    const doneIssues = initialIssues.filter((i) => i.state === "done").slice(0, 8);
-    if (doneIssues.length === 0) {
-      setUpdateBody("Completed initial tasks and milestone checks.");
-      return;
-    }
-    const bullets = doneIssues.map((i) => `- [${projectKey}-${i.sequence_id}] ${i.title}`).join("\n");
-    setUpdateTitle(`${project.title} — Progress Update`);
-    setUpdateBody(`Completed work items:\n${bullets}`);
-  }
-
-  const issueComments = editingIssue
-    ? initialComments.filter((c) => c.issue_id === editingIssue.id)
-    : [];
-
-  const totalBudgetPlanned = budgetItems.reduce((sum, b) => sum + b.planned_idr, 0);
-  const totalBudgetUsed = budgetItems.reduce((sum, b) => sum + b.used_idr, 0);
-
-  async function handleSaveDocument(e: React.FormEvent) {
-    e.preventDefault();
-    setFeedback(null);
-
-    if (docMode === "r2") {
-      if (!docFile) {
-        setFeedback({ ok: false, text: "Select a file to upload to Cloudflare R2." });
+      if (!putRes.ok) {
+        setFeedback({ ok: false, text: `R2 upload failed (${putRes.status}).` });
         return;
       }
-      if (docFile.size > 25 * 1024 * 1024) {
-        setFeedback({ ok: false, text: "File must be 25 MB or smaller per upload." });
-        return;
-      }
-      setDocUploading(true);
-      try {
-        const presign = await getR2UploadUrlAction(project.id, docFile.name, docFile.size);
-        if (!presign.ok || !presign.uploadUrl || !presign.objectKey) {
-          setFeedback({ ok: false, text: presign.message ?? "Failed to get upload URL." });
-          return;
-        }
-        const putRes = await fetch(presign.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": docFile.type || "application/octet-stream" },
-          body: docFile,
-        });
-        if (!putRes.ok) {
-          setFeedback({ ok: false, text: `R2 upload failed (${putRes.status}).` });
-          return;
-        }
-        const sizeMb =
-          docFile.size >= 1024 * 1024
-            ? `${(docFile.size / (1024 * 1024)).toFixed(1)} MB`
-            : `${Math.max(1, Math.round(docFile.size / 1024))} KB`;
+      const sizeMb =
+        docFile.size >= 1024 * 1024
+          ? `${(docFile.size / (1024 * 1024)).toFixed(1)} MB`
+          : `${Math.max(1, Math.round(docFile.size / 1024))} KB`;
 
-        const res = await createProjectDocumentAction({
-          project_id: project.id,
-          project_slug: project.slug,
-          title: docTitle || docFile.name,
-          category: docCategory,
-          storage_provider: "r2",
-          url: presign.objectKey,
-          file_size_label: sizeMb,
-          notes: docNotes,
-        });
-        setFeedback({ ok: res.ok, text: res.message });
-        if (res.ok) {
-          setDocTitle("");
-          setDocFile(null);
-          setDocSizeLabel("");
-          setDocNotes("");
-        }
-      } finally {
-        setDocUploading(false);
-      }
-      return;
-    }
-
-    startTransition(async () => {
       const res = await createProjectDocumentAction({
         project_id: project.id,
         project_slug: project.slug,
-        title: docTitle,
+        title: docTitle || docFile.name,
         category: docCategory,
-        storage_provider: "external_link",
-        url: docUrl,
-        file_size_label: docSizeLabel || null,
+        storage_provider: "r2",
+        url: presign.objectKey,
+        file_size_label: sizeMb,
         notes: docNotes,
       });
       setFeedback({ ok: res.ok, text: res.message });
       if (res.ok) {
         setDocTitle("");
-        setDocUrl("");
+        setDocFile(null);
         setDocSizeLabel("");
         setDocNotes("");
       }
-    });
-  }
-
-  async function handleOpenR2Document(objectKey: string) {
-    const res = await getR2DownloadUrlAction(objectKey);
-    if (res.ok && res.downloadUrl) {
-      window.open(res.downloadUrl, "_blank", "noopener,noreferrer");
-    } else {
-      setFeedback({ ok: false, text: res.message ?? "Could not generate download link." });
+    } finally {
+      setDocUploading(false);
     }
+    return;
   }
 
-  function handleSendChatMessage(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = chatDraft.trim();
-    if (!trimmed) return;
-    setFeedback(null);
-    setChatDraft("");
-    startTransition(async () => {
-      const res = await sendProjectMessageAction(project.id, project.slug, trimmed);
-      if (!res.ok) {
-        setFeedback({ ok: false, text: res.message });
-        setChatDraft(trimmed);
-      }
+  startTransition(async () => {
+    const res = await createProjectDocumentAction({
+      project_id: project.id,
+      project_slug: project.slug,
+      title: docTitle,
+      category: docCategory,
+      storage_provider: "external_link",
+      url: docUrl,
+      file_size_label: docSizeLabel || null,
+      notes: docNotes,
     });
+    setFeedback({ ok: res.ok, text: res.message });
+    if (res.ok) {
+      setDocTitle("");
+      setDocUrl("");
+      setDocSizeLabel("");
+      setDocNotes("");
+    }
+  });
+}
+
+async function handleOpenR2Document(objectKey: string) {
+  const res = await getR2DownloadUrlAction(objectKey);
+  if (res.ok && res.downloadUrl) {
+    window.open(res.downloadUrl, "_blank", "noopener,noreferrer");
+  } else {
+    setFeedback({ ok: false, text: res.message ?? "Could not generate download link." });
   }
+}
 
-  return (
-    <div className="space-y-6">
-      {/* Project Workspace Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/admin/workspace"
-              className="font-mono text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
-            >
-              Workspace
-            </Link>
-            <span className="font-mono text-xs text-[var(--fg-muted)]">/</span>
-            <span className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] uppercase">
-              {projectKey}
-            </span>
-            {fundingProgram && (
-              <span className="inline-flex items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
-                <Landmark className="h-3 w-3" />
-                {fundingProgram.funder_name}
-              </span>
-            )}
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{project.title}</h1>
-          <p className="mt-1 text-xs text-[var(--fg-muted)]">
-            {initialIssues.length} issues · {initialIssues.filter((i) => i.state === "done").length} done ·{" "}
-            Project progress: {project.progress}%
-          </p>
-        </div>
+function handleSendChatMessage(e: React.FormEvent) {
+  e.preventDefault();
+  const trimmed = chatDraft.trim();
+  if (!trimmed) return;
+  setFeedback(null);
+  setChatDraft("");
+  startTransition(async () => {
+    const res = await sendProjectMessageAction(project.id, project.slug, trimmed);
+    if (!res.ok) {
+      setFeedback({ ok: false, text: res.message });
+      setChatDraft(trimmed);
+    }
+  });
+}
 
+return (
+  <div className="space-y-6">
+    {/* Project Workspace Header */}
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-5">
+      <div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/workspace"
+            className="font-mono text-xs text-[var(--fg-muted)] hover:text-[var(--fg)]"
+          >
+            Workspace
+          </Link>
+          <span className="font-mono text-xs text-[var(--fg-muted)]">/</span>
+          <span className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] uppercase">
+            {projectKey}
+          </span>
           {fundingProgram && (
-            <Link
-              href="/funding"
-              target="_blank"
-              className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs hover:border-[var(--brand-mark)]"
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+              <Landmark className="h-3 w-3" />
+              {fundingProgram.funder_name}
+            </span>
+          )}
+        </div>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{project.title}</h1>
+        <p className="mt-1 text-xs text-[var(--fg-muted)]">
+          {initialIssues.length} issues · {initialIssues.filter((i) => i.state === "done").length} done ·{" "}
+          Project progress: {project.progress}%
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {fundingProgram && (
+          <Link
+            href="/funding"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs hover:border-[var(--brand-mark)]"
+          >
+            <span>Public /funding</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        )}
+        <Button type="button" onClick={() => openNewIssueModal("todo")}>
+          <Plus className="mr-1.5 h-4 w-4" />
+          New Issue
+        </Button>
+      </div>
+    </div>
+
+    {feedback && (
+      <div
+        role="status"
+        className={`border-l-2 bg-[var(--surface)] px-4 py-3 text-xs ${feedback.ok ? "border-emerald-500" : "border-[var(--brand-mark)]"
+          }`}
+      >
+        {feedback.text}
+      </div>
+    )}
+
+    {/* Plane Navigation Tabs */}
+    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
+      <div className="flex gap-1 overflow-x-auto">
+        {[
+          { id: "overview" as const, label: "Overview", icon: BarChart3 },
+          { id: "board" as const, label: "Board", icon: LayoutGrid },
+          { id: "list" as const, label: "List", icon: List },
+          { id: "table" as const, label: "Table", icon: Table2 },
+          { id: "calendar" as const, label: "Calendar", icon: Calendar },
+          { id: "gantt" as const, label: "Gantt", icon: GanttChart },
+          { id: "whiteboard" as const, label: "Whiteboard", icon: PenTool },
+          {
+            id: "chat" as const,
+            label: `Team Chat (${chatMessages.length})`,
+            icon: MessagesSquare,
+          },
+          {
+            id: "milestones" as const,
+            label: `Milestones (${milestones.length})`,
+            icon: Milestone,
+          },
+          {
+            id: "funding" as const,
+            label: `Funding (${updates.length})`,
+            icon: Newspaper,
+          },
+          {
+            id: "documents" as const,
+            label: `Files (${initialDocuments.length})`,
+            icon: FileText,
+          },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer",
+                tab === item.id
+                  ? "border-[var(--brand-mark)] text-[var(--fg)]"
+                  : "border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]",
+              )}
             >
-              <span>Public /funding</span>
-              <ExternalLink className="h-3.5 w-3.5" />
-            </Link>
-          )}
-          <Button type="button" onClick={() => openNewIssueModal("todo")}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            New Issue
-          </Button>
-        </div>
+              <Icon className="h-3.5 w-3.5" />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className={`border-l-2 bg-[var(--surface)] px-4 py-3 text-xs ${feedback.ok ? "border-emerald-500" : "border-[var(--brand-mark)]"
-            }`}
-        >
-          {feedback.text}
+      {(tab === "board" || tab === "list" || tab === "table") && (
+        <div className="flex flex-wrap items-center gap-2 pb-2">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter issues..."
+            className="h-8 w-40 text-xs"
+          />
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as IssuePriority | "all")}
+            className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+          >
+            <option value="all">All Priorities</option>
+            <option value="urgent">Urgent</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="none">None</option>
+          </select>
+          <select
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value)}
+            className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+          >
+            <option value="all">All Assignees</option>
+            {workspaceUsers.map((u) => (
+              <option key={u.user_id} value={u.user_id}>
+                {u.full_name || u.email}
+              </option>
+            ))}
+          </select>
         </div>
       )}
+    </div>
 
-      {/* Plane Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)]">
-        <div className="flex gap-1 overflow-x-auto">
-          {[
-            { id: "overview" as const, label: "Overview", icon: BarChart3 },
-            { id: "board" as const, label: "Board", icon: LayoutGrid },
-            { id: "list" as const, label: "List", icon: List },
-            { id: "table" as const, label: "Table", icon: Table2 },
-            { id: "calendar" as const, label: "Calendar", icon: Calendar },
-            { id: "gantt" as const, label: "Gantt", icon: GanttChart },
-            { id: "whiteboard" as const, label: "Whiteboard", icon: PenTool },
-            {
-              id: "chat" as const,
-              label: `Team Chat (${chatMessages.length})`,
-              icon: MessagesSquare,
-            },
-            {
-              id: "milestones" as const,
-              label: `Milestones (${milestones.length})`,
-              icon: Milestone,
-            },
-            {
-              id: "funding" as const,
-              label: `Funding (${updates.length})`,
-              icon: Newspaper,
-            },
-            {
-              id: "documents" as const,
-              label: `Files (${initialDocuments.length})`,
-              icon: FileText,
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer",
-                  tab === item.id
-                    ? "border-[var(--brand-mark)] text-[var(--fg)]"
-                    : "border-transparent text-[var(--fg-muted)] hover:text-[var(--fg)]",
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
+    {/* TAB 0: OVERVIEW & WORKLOAD */}
+    {tab === "overview" && (
+      <ProjectOverviewView
+        project={project}
+        projectKey={projectKey}
+        issues={initialIssues}
+        workspaceUsers={workspaceUsers}
+        milestones={milestones}
+        fundingProgram={fundingProgram}
+        onOpenIssue={openEditIssueModal}
+      />
+    )}
 
-          {(tab === "board" || tab === "list" || tab === "table") && (
-            <div className="flex flex-wrap items-center gap-2 pb-2">
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter issues..."
-                className="h-8 w-40 text-xs"
-              />
-              <select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value as IssuePriority | "all")}
-                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-              >
-                <option value="all">All Priorities</option>
-                <option value="urgent">Urgent</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-                <option value="none">None</option>
-              </select>
-              <select
-                value={assigneeFilter}
-                onChange={(e) => setAssigneeFilter(e.target.value)}
-                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-              >
-                <option value="all">All Assignees</option>
-                {workspaceUsers.map((u) => (
-                  <option key={u.user_id} value={u.user_id}>
-                    {u.full_name || u.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-      </div>
-
-      {/* TAB 0: OVERVIEW & WORKLOAD */}
-      {tab === "overview" && (
-        <ProjectOverviewView
-          project={project}
-          projectKey={projectKey}
-          issues={initialIssues}
-          workspaceUsers={workspaceUsers}
-          milestones={milestones}
-          fundingProgram={fundingProgram}
-          onOpenIssue={openEditIssueModal}
-        />
-      )}
-
-      {/* TAB 1: KANBAN BOARD */}
-      {tab === "board" && (
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {ISSUE_STATES.map((col) => {
-            const colIssues = filteredIssues.filter((i) => i.state === col.id);
-            const ColIcon = col.icon;
-            return (
-              <div
-                key={col.id}
-                className="flex w-72 shrink-0 flex-col rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)]"
-              >
-                <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <ColIcon className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
-                    <span className="text-xs font-semibold">{col.label}</span>
-                    <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-                      {colIssues.length}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => openNewIssueModal(col.id)}
-                    className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] cursor-pointer"
-                    title={`Add issue to ${col.label}`}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
+    {/* TAB 1: KANBAN BOARD */}
+    {tab === "board" && (
+      <div className="flex gap-4 overflow-x-auto pb-4">
+        {ISSUE_STATES.map((col) => {
+          const colIssues = filteredIssues.filter((i) => i.state === col.id);
+          const ColIcon = col.icon;
+          return (
+            <div
+              key={col.id}
+              className="flex w-72 shrink-0 flex-col rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)]"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <ColIcon className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
+                  <span className="text-xs font-semibold">{col.label}</span>
+                  <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+                    {colIssues.length}
+                  </span>
                 </div>
-
-                <div className="flex-1 space-y-2.5 p-2.5">
-                  {colIssues.map((issue) => {
-                    const assigneeIds =
-                      issue.assignee_ids && issue.assignee_ids.length > 0
-                        ? issue.assignee_ids
-                        : issue.assignee_id
-                          ? [issue.assignee_id]
-                          : [];
-                    const assignees = assigneeIds
-                      .map((id) => userMap.get(id))
-                      .filter((u): u is WorkspaceUserRow => Boolean(u));
-                    const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
-                    const commentCount = initialComments.filter((c) => c.issue_id === issue.id).length;
-
-                    return (
-                      <div
-                        key={issue.id}
-                        className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--brand-mark)] transition-colors"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] text-[var(--fg-muted)]">
-                            {projectKey}-{issue.sequence_id}
-                          </span>
-                          <select
-                            aria-label="Move state"
-                            value={issue.state}
-                            disabled={isPending}
-                            onChange={(e) =>
-                              handleQuickStateChange(issue.id, e.target.value as IssueState)
-                            }
-                            className="h-6 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1 font-mono text-[10px]"
-                          >
-                            {ISSUE_STATES.map((s) => (
-                              <option key={s.id} value={s.id}>
-                                {s.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => openEditIssueModal(issue)}
-                          className="block w-full text-left text-xs font-medium leading-snug hover:underline cursor-pointer"
-                        >
-                          {issue.title}
-                        </button>
-
-                        {milestone && (
-                          <div className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
-                            <Milestone className="h-2.5 w-2.5 shrink-0" />
-                            <span className="truncate">{milestone.title}</span>
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <span
-                            className={cn(
-                              "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-                              PRIORITY_STYLES[issue.priority],
-                            )}
-                          >
-                            {issue.priority}
-                          </span>
-
-                          <div className="flex items-center gap-2">
-                            {commentCount > 0 && (
-                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
-                                <MessageSquare className="h-3 w-3" />
-                                {commentCount}
-                              </span>
-                            )}
-                            {assignees.length > 0 && (
-                              <div className="flex -space-x-1.5">
-                                {assignees.slice(0, 3).map((a) => (
-                                  <span
-                                    key={a.user_id}
-                                    title={a.full_name || a.email}
-                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
-                                  >
-                                    {getInitials(a.full_name || a.email)}
-                                  </span>
-                                ))}
-                                {assignees.length > 3 && (
-                                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[9px]">
-                                    +{assignees.length - 3}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => openNewIssueModal(col.id)}
+                  className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)] cursor-pointer"
+                  title={`Add issue to ${col.label}`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {/* TAB 2: LIST VIEW */}
-      {tab === "list" && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <select
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value as IssueState | "all")}
-              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-            >
-              <option value="all">All States</option>
-              {ISSUE_STATES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div className="flex-1 space-y-2.5 p-2.5">
+                {colIssues.map((issue) => {
+                  const assigneeIds =
+                    issue.assignee_ids && issue.assignee_ids.length > 0
+                      ? issue.assignee_ids
+                      : issue.assignee_id
+                        ? [issue.assignee_id]
+                        : [];
+                  const assignees = assigneeIds
+                    .map((id) => userMap.get(id))
+                    .filter((u): u is WorkspaceUserRow => Boolean(u));
+                  const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
+                  const commentCount = initialComments.filter((c) => c.issue_id === issue.id).length;
 
-          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-            {filteredIssues.length === 0 ? (
-              <p className="p-6 text-center text-xs text-[var(--fg-muted)]">
-                No issues match your filters.
-              </p>
-            ) : (
-              filteredIssues.map((issue) => {
-                const assigneeIds =
-                  issue.assignee_ids && issue.assignee_ids.length > 0
-                    ? issue.assignee_ids
-                    : issue.assignee_id
-                      ? [issue.assignee_id]
-                      : [];
-                const assignees = assigneeIds
-                  .map((id) => userMap.get(id))
-                  .filter((u): u is WorkspaceUserRow => Boolean(u));
-                const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
-                return (
-                  <div
-                    key={issue.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-subtle)]"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className="shrink-0 font-mono text-xs text-[var(--fg-muted)]">
-                        {projectKey}-{issue.sequence_id}
-                      </span>
+                  return (
+                    <div
+                      key={issue.id}
+                      className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--brand-mark)] transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                          {projectKey}-{issue.sequence_id}
+                        </span>
+                        <select
+                          aria-label="Move state"
+                          value={issue.state}
+                          disabled={isPending}
+                          onChange={(e) =>
+                            handleQuickStateChange(issue.id, e.target.value as IssueState)
+                          }
+                          className="h-6 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1 font-mono text-[10px]"
+                        >
+                          {ISSUE_STATES.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       <button
                         type="button"
                         onClick={() => openEditIssueModal(issue)}
-                        className="truncate text-left text-sm font-medium hover:underline cursor-pointer"
+                        className="block w-full text-left text-xs font-medium leading-snug hover:underline cursor-pointer"
                       >
                         {issue.title}
                       </button>
+
                       {milestone && (
-                        <span className="hidden rounded-[2px] border border-emerald-500/40 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400 sm:inline">
-                          {milestone.title}
-                        </span>
+                        <div className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                          <Milestone className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">{milestone.title}</span>
+                        </div>
                       )}
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span
+                          className={cn(
+                            "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                            PRIORITY_STYLES[issue.priority],
+                          )}
+                        >
+                          {issue.priority}
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          {commentCount > 0 && (
+                            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
+                              <MessageSquare className="h-3 w-3" />
+                              {commentCount}
+                            </span>
+                          )}
+                          {assignees.length > 0 && (
+                            <div className="flex -space-x-1.5">
+                              {assignees.slice(0, 3).map((a) => (
+                                <span
+                                  key={a.user_id}
+                                  title={a.full_name || a.email}
+                                  className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
+                                >
+                                  {getInitials(a.full_name || a.email)}
+                                </span>
+                              ))}
+                              {assignees.length > 3 && (
+                                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[9px]">
+                                  +{assignees.length - 3}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-                          PRIORITY_STYLES[issue.priority],
-                        )}
-                      >
-                        {issue.priority}
-                      </span>
-                      <select
-                        value={issue.state}
-                        disabled={isPending}
-                        onChange={(e) =>
-                          handleQuickStateChange(issue.id, e.target.value as IssueState)
-                        }
-                        className="h-7 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 font-mono text-[11px]"
-                      >
-                        {ISSUE_STATES.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="w-32 truncate text-right text-xs text-[var(--fg-muted)]">
-                        {assignees.length > 0
-                          ? assignees.map((a) => (a.full_name || a.email).split(/\s+/)[0]).join(", ")
-                          : "Unassigned"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2B: CLICKUP-STYLE TABLE VIEW */}
-      {tab === "table" && (
-        <ProjectTableView
-          projectId={project.id}
-          projectSlug={project.slug}
-          projectKey={projectKey}
-          issues={filteredIssues}
-          workspaceUsers={workspaceUsers}
-          milestones={milestones}
-          onOpenIssue={openEditIssueModal}
-          onFeedback={setFeedback}
-        />
-      )}
-
-      {/* TAB 2C: CALENDAR VIEW */}
-      {tab === "calendar" && (
-        <ProjectCalendarView
-          projectKey={projectKey}
-          issues={initialIssues}
-          milestones={milestones}
-          onOpenIssue={openEditIssueModal}
-        />
-      )}
-
-      {/* TAB 2D: CLICKUP-STYLE GANTT VIEW */}
-      {tab === "gantt" && (
-        <ProjectGanttView
-          projectKey={projectKey}
-          issues={initialIssues}
-          milestones={milestones}
-          onOpenIssue={openEditIssueModal}
-        />
-      )}
-
-      {/* TAB 2E: INTERACTIVE WHITEBOARD */}
-      {tab === "whiteboard" && (
-        <ProjectWhiteboardView
-          projectId={project.id}
-          projectSlug={project.slug}
-          projectTitle={project.title}
-          initialElements={initialWhiteboard}
-          onFeedback={setFeedback}
-        />
-      )}
-
-      {/* TAB 3: TEAM-ONLY PROJECT CHAT */}
-      {tab === "chat" && (
-        <div className="flex h-[65vh] min-h-[420px] flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <MessagesSquare className="h-4 w-4 shrink-0 text-[var(--brand-mark)]" />
-              <span className="truncate text-xs font-semibold">
-                Team Discussion — {project.title}
-              </span>
+                  );
+                })}
+              </div>
             </div>
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
-              Team-only · Visible to all members
+          );
+        })}
+      </div>
+    )}
+
+    {/* TAB 2: LIST VIEW */}
+    {tab === "list" && (
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <select
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value as IssueState | "all")}
+            className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+          >
+            <option value="all">All States</option>
+            {ISSUE_STATES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+          {filteredIssues.length === 0 ? (
+            <p className="p-6 text-center text-xs text-[var(--fg-muted)]">
+              No issues match your filters.
+            </p>
+          ) : (
+            filteredIssues.map((issue) => {
+              const assigneeIds =
+                issue.assignee_ids && issue.assignee_ids.length > 0
+                  ? issue.assignee_ids
+                  : issue.assignee_id
+                    ? [issue.assignee_id]
+                    : [];
+              const assignees = assigneeIds
+                .map((id) => userMap.get(id))
+                .filter((u): u is WorkspaceUserRow => Boolean(u));
+              const milestone = issue.milestone_id ? milestoneMap.get(issue.milestone_id) : null;
+              return (
+                <div
+                  key={issue.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-subtle)]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span className="shrink-0 font-mono text-xs text-[var(--fg-muted)]">
+                      {projectKey}-{issue.sequence_id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openEditIssueModal(issue)}
+                      className="truncate text-left text-sm font-medium hover:underline cursor-pointer"
+                    >
+                      {issue.title}
+                    </button>
+                    {milestone && (
+                      <span className="hidden rounded-[2px] border border-emerald-500/40 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400 sm:inline">
+                        {milestone.title}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                        PRIORITY_STYLES[issue.priority],
+                      )}
+                    >
+                      {issue.priority}
+                    </span>
+                    <select
+                      value={issue.state}
+                      disabled={isPending}
+                      onChange={(e) =>
+                        handleQuickStateChange(issue.id, e.target.value as IssueState)
+                      }
+                      className="h-7 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 font-mono text-[11px]"
+                    >
+                      {ISSUE_STATES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="w-32 truncate text-right text-xs text-[var(--fg-muted)]">
+                      {assignees.length > 0
+                        ? assignees.map((a) => (a.full_name || a.email).split(/\s+/)[0]).join(", ")
+                        : "Unassigned"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    )}
+
+    {/* TAB 2B: CLICKUP-STYLE TABLE VIEW */}
+    {tab === "table" && (
+      <ProjectTableView
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectKey={projectKey}
+        issues={filteredIssues}
+        workspaceUsers={workspaceUsers}
+        milestones={milestones}
+        onOpenIssue={openEditIssueModal}
+        onFeedback={setFeedback}
+      />
+    )}
+
+    {/* TAB 2C: CALENDAR VIEW */}
+    {tab === "calendar" && (
+      <ProjectCalendarView
+        projectKey={projectKey}
+        issues={initialIssues}
+        milestones={milestones}
+        onOpenIssue={openEditIssueModal}
+      />
+    )}
+
+    {/* TAB 2D: CLICKUP-STYLE GANTT VIEW */}
+    {tab === "gantt" && (
+      <ProjectGanttView
+        projectKey={projectKey}
+        issues={initialIssues}
+        milestones={milestones}
+        onOpenIssue={openEditIssueModal}
+      />
+    )}
+
+    {/* TAB 2E: INTERACTIVE WHITEBOARD */}
+    {tab === "whiteboard" && (
+      <ProjectWhiteboardView
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectTitle={project.title}
+        initialElements={initialWhiteboard}
+        onFeedback={setFeedback}
+      />
+    )}
+
+    {/* TAB 3: TEAM-ONLY PROJECT CHAT */}
+    {tab === "chat" && (
+      <div className="flex h-[65vh] min-h-[420px] flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <MessagesSquare className="h-4 w-4 shrink-0 text-[var(--brand-mark)]" />
+            <span className="truncate text-xs font-semibold">
+              Team Discussion — {project.title}
             </span>
           </div>
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+            Team-only · Visible to all members
+          </span>
+        </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            {chatMessages.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-center text-xs text-[var(--fg-muted)]">
-                No messages yet. Start a team discussion for {project.title}.
-              </div>
-            ) : (
-              chatMessages.map((msg) => {
-                const author = userMap.get(msg.author_id);
-                const authorName = author?.full_name || author?.email || "Member";
-                const authorRole = author?.role ?? "member";
-                const isOwn = msg.author_id === currentUser.id;
-                const timeLabel = new Intl.DateTimeFormat("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }).format(new Date(msg.created_at));
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          {chatMessages.length === 0 ? (
+            <div className="flex h-full items-center justify-center text-center text-xs text-[var(--fg-muted)]">
+              No messages yet. Start a team discussion for {project.title}.
+            </div>
+          ) : (
+            chatMessages.map((msg) => {
+              const author = userMap.get(msg.author_id);
+              const authorName = author?.full_name || author?.email || "Member";
+              const authorRole = author?.role ?? "member";
+              const isOwn = msg.author_id === currentUser.id;
+              const timeLabel = new Intl.DateTimeFormat("en-US", {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(msg.created_at));
 
-                return (
+              return (
+                <div
+                  key={msg.id}
+                  className={cn(
+                    "flex gap-2.5",
+                    isOwn ? "justify-end" : "justify-start",
+                  )}
+                >
+                  {!isOwn && (
+                    <span
+                      title={authorName}
+                      className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[10px] font-semibold text-[var(--fg)]"
+                    >
+                      {getInitials(authorName)}
+                    </span>
+                  )}
+
                   <div
-                    key={msg.id}
                     className={cn(
-                      "flex gap-2.5",
-                      isOwn ? "justify-end" : "justify-start",
+                      "flex max-w-[80%] flex-col gap-1 sm:max-w-[68%]",
+                      isOwn ? "items-end" : "items-start",
                     )}
                   >
-                    {!isOwn && (
-                      <span
-                        title={authorName}
-                        className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[10px] font-semibold text-[var(--fg)]"
-                      >
-                        {getInitials(authorName)}
+                    <div
+                      className={cn(
+                        "flex flex-wrap items-center gap-1.5 px-0.5 text-[11px]",
+                        isOwn ? "flex-row-reverse" : "flex-row",
+                      )}
+                    >
+                      <span className="font-medium text-[var(--fg)]">
+                        {isOwn ? "You" : authorName}
                       </span>
-                    )}
+                      <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.2 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
+                        {authorRole}
+                      </span>
+                      <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                        {timeLabel}
+                      </span>
+                    </div>
 
                     <div
                       className={cn(
-                        "flex max-w-[80%] flex-col gap-1 sm:max-w-[68%]",
-                        isOwn ? "items-end" : "items-start",
+                        "rounded-[2px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line break-words",
+                        isOwn
+                          ? "bg-[var(--fg)] text-[var(--bg)]"
+                          : "border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg)]",
                       )}
                     >
-                      <div
-                        className={cn(
-                          "flex flex-wrap items-center gap-1.5 px-0.5 text-[11px]",
-                          isOwn ? "flex-row-reverse" : "flex-row",
-                        )}
-                      >
-                        <span className="font-medium text-[var(--fg)]">
-                          {isOwn ? "You" : authorName}
-                        </span>
-                        <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.2 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
-                          {authorRole}
-                        </span>
-                        <span className="font-mono text-[10px] text-[var(--fg-muted)]">
-                          {timeLabel}
-                        </span>
-                      </div>
-
-                      <div
-                        className={cn(
-                          "rounded-[2px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line break-words",
-                          isOwn
-                            ? "bg-[var(--fg)] text-[var(--bg)]"
-                            : "border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg)]",
-                        )}
-                      >
-                        {msg.body}
-                      </div>
+                      {msg.body}
                     </div>
                   </div>
-                );
-              })
-            )}
-            <div ref={chatEndRef} />
-          </div>
-
-          <div className="relative border-t border-[var(--border)] bg-[var(--bg-subtle)] p-3">
-            {(() => {
-              const match = chatDraft.match(/@([^\s@]*)$/);
-              if (!match) return null;
-              const q = (match[1] ?? "").toLowerCase();
-              const candidates = [
-                { id: "all", label: "all", sub: "Notify entire team" },
-                ...workspaceUsers
-                  .filter((u) => u.user_id !== currentUser.id)
-                  .map((u) => ({
-                    id: u.user_id,
-                    label: u.full_name || u.email.split("@")[0] || "member",
-                    sub: `${u.role.toUpperCase()} · ${u.email}`,
-                  })),
-              ].filter((c) => c.label.toLowerCase().includes(q));
-
-              if (candidates.length === 0) return null;
-              return (
-                <div className="absolute bottom-full left-3 right-3 mb-1 max-h-44 overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] shadow-md">
-                  {candidates.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setChatDraft((prev) =>
-                          prev.replace(/@([^\s@]*)$/, `@${c.label} `),
-                        );
-                      }}
-                      className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)] cursor-pointer"
-                    >
-                      <span className="font-medium">@{c.label}</span>
-                      <span className="font-mono text-[10px] text-[var(--fg-muted)]">
-                        {c.sub}
-                      </span>
-                    </button>
-                  ))}
                 </div>
               );
-            })()}
-
-            <form onSubmit={handleSendChatMessage} className="flex items-center gap-2">
-              <Input
-                value={chatDraft}
-                onChange={(e) => setChatDraft(e.target.value)}
-                placeholder={`Message ${project.title} team... (type @ to tag someone)`}
-                maxLength={4000}
-                className="flex-1 bg-[var(--surface)] text-xs"
-              />
-              <Button type="submit" size="sm" disabled={isPending || !chatDraft.trim()}>
-                <Send className="mr-1.5 h-3.5 w-3.5" />
-                Send
-              </Button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: MILESTONES & DELIVERABLES (FUNDING SYNC) */}
-      {tab === "milestones" && (
-        <div className="space-y-6">
-          {!fundingProgram ? (
-            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-              <p className="text-sm font-medium">No Funding Program linked to {project.title} yet.</p>
-              {currentUser.role === "admin" && allFundingPrograms.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-[var(--fg-muted)]">Link existing program:</span>
-                  {allFundingPrograms.map((fp) => (
-                    <Button
-                      key={fp.id}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={isPending}
-                      onClick={() =>
-                        startTransition(async () => {
-                          const res = await linkFundingProgramToProjectAction(
-                            fp.id,
-                            project.id,
-                            project.slug,
-                          );
-                          setFeedback({ ok: res.ok, text: res.message });
-                        })
-                      }
-                    >
-                      Link &ldquo;{fp.program_name}&rdquo;
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <>
-              {/* Milestones with Issue Sync */}
-              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-semibold">Funding Milestones</h2>
-                    <p className="text-xs text-[var(--fg-muted)]">
-                      Issues linked to a milestone automatically compute completion rate. PM/Admin
-                      can sync directly to public <code>/funding</code>.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-[var(--border)]">
-                  {milestones.map((m) => {
-                    const linked = initialIssues.filter((i) => i.milestone_id === m.id);
-                    const done = linked.filter((i) => i.state === "done").length;
-                    const computedPct =
-                      linked.length > 0 ? Math.round((done / linked.length) * 100) : m.progress;
-
-                    return (
-                      <div key={m.id} className="py-4 space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-medium">{m.title}</p>
-                            <p className="font-mono text-xs text-[var(--fg-muted)]">
-                              Target: {formatDateEn(m.target_date)} · Public progress: {m.progress}% ·{" "}
-                              {linked.length} linked issues ({done} done → {computedPct}%)
-                            </p>
-                          </div>
-
-                          {isPmOrAdmin && linked.length > 0 && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={isPending}
-                              onClick={() =>
-                                startTransition(async () => {
-                                  const nextStatus =
-                                    computedPct >= 100
-                                      ? "completed"
-                                      : computedPct > 0
-                                        ? "in_progress"
-                                        : "planned";
-                                  const res = await syncMilestoneProgressAction(
-                                    m.id,
-                                    computedPct,
-                                    nextStatus,
-                                    project.slug,
-                                  );
-                                  setFeedback({ ok: res.ok, text: res.message });
-                                })
-                              }
-                            >
-                              Sync {computedPct}% to /funding
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {isPmOrAdmin && (
-                  <form
-                    action={(fd) =>
-                      startTransition(async () => {
-                        const res = await upsertFundingMilestoneAction(fd);
-                        setFeedback({ ok: res.ok, text: res.message });
-                      })
-                    }
-                    className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4"
-                  >
-                    <input type="hidden" name="program_id" value={fundingProgram.id} />
-                    <input type="hidden" name="is_public" value="on" />
-                    <Input name="title" required placeholder="New milestone title" className="sm:col-span-2" />
-                    <Input name="target_date" type="date" required />
-                    <Button type="submit" disabled={isPending}>
-                      Add Milestone
-                    </Button>
-                  </form>
-                )}
-              </div>
-
-              {/* Deliverables */}
-              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
-                <h2 className="text-sm font-semibold">Deliverables ({deliverables.length})</h2>
-                <div className="divide-y divide-[var(--border)]">
-                  {deliverables.map((d) => {
-                    const count = initialIssues.filter((i) => i.deliverable_id === d.id).length;
-                    return (
-                      <div key={d.id} className="flex items-center justify-between py-2.5 text-xs">
-                        <span className="font-medium">{d.title}</span>
-                        <div className="flex items-center gap-3 font-mono text-[var(--fg-muted)]">
-                          <span>{count} issues</span>
-                          <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5">
-                            {d.status}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {isPmOrAdmin && (
-                  <form
-                    action={(fd) =>
-                      startTransition(async () => {
-                        const res = await upsertFundingDeliverableAction(fd);
-                        setFeedback({ ok: res.ok, text: res.message });
-                      })
-                    }
-                    className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4"
-                  >
-                    <input type="hidden" name="program_id" value={fundingProgram.id} />
-                    <input type="hidden" name="is_public" value="on" />
-                    <Input name="title" required placeholder="New deliverable title" className="sm:col-span-2" />
-                    <Input name="status" defaultValue="Planned" required placeholder="Status" />
-                    <Button type="submit" disabled={isPending}>
-                      Add Deliverable
-                    </Button>
-                  </form>
-                )}
-              </div>
-            </>
+            })
           )}
+          <div ref={chatEndRef} />
         </div>
-      )}
 
-      {/* TAB 4: FUNDING & PROGRESS UPDATES */}
-      {tab === "funding" && (
-        <div className="space-y-6">
-          {!fundingProgram ? (
-            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-6 text-xs text-[var(--fg-muted)]">
-              No Funding Program linked to this project yet.
-            </div>
-          ) : (
-            <>
-              {/* Budget Summary */}
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
-                  <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Total Grant</p>
-                  <p className="mt-1 font-mono text-lg font-semibold">
-                    {formatIdr(fundingProgram.total_budget_idr)}
-                  </p>
-                </div>
-                <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
-                  <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Planned Items</p>
-                  <p className="mt-1 font-mono text-lg font-semibold">
-                    {formatIdr(totalBudgetPlanned)}
-                  </p>
-                </div>
-                <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
-                  <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Used to Date</p>
-                  <p className="mt-1 font-mono text-lg font-semibold">
-                    {formatIdr(totalBudgetUsed)}
-                  </p>
-                </div>
-              </div>
+        <div className="relative border-t border-[var(--border)] bg-[var(--bg-subtle)] p-3">
+          {(() => {
+            const match = chatDraft.match(/@([^\s@]*)$/);
+            if (!match) return null;
+            const q = (match[1] ?? "").toLowerCase();
+            const candidates = [
+              { id: "all", label: "all", sub: "Notify entire team" },
+              ...workspaceUsers
+                .filter((u) => u.user_id !== currentUser.id)
+                .map((u) => ({
+                  id: u.user_id,
+                  label: u.full_name || u.email.split("@")[0] || "member",
+                  sub: `${u.role.toUpperCase()} · ${u.email}`,
+                })),
+            ].filter((c) => c.label.toLowerCase().includes(q));
 
-              {/* Publish Update Form (PM & Admin) */}
-              {isPmOrAdmin && (
-                <form
-                  action={(fd) =>
-                    startTransition(async () => {
-                      const res = await upsertFundingUpdateAction(fd);
-                      setFeedback({ ok: res.ok, text: res.message });
-                      if (res.ok) {
-                        setUpdateTitle("");
-                        setUpdateBody("");
-                      }
-                    })
-                  }
-                  className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold">Publish Progress Update to /funding</h2>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={handleDraftUpdateFromDoneIssues}
-                    >
-                      Draft from Done Issues
-                    </Button>
-                  </div>
-
-                  <input type="hidden" name="program_id" value={fundingProgram.id} />
-                  <input type="hidden" name="is_public" value="on" />
-
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <Input
-                      name="title"
-                      required
-                      value={updateTitle}
-                      onChange={(e) => setUpdateTitle(e.target.value)}
-                      placeholder="Update title"
-                      className="sm:col-span-2"
-                    />
-                    <Input
-                      name="published_at"
-                      type="date"
-                      required
-                      defaultValue={new Date().toISOString().slice(0, 10)}
-                    />
-                  </div>
-
-                  <Textarea
-                    name="body"
-                    required
-                    value={updateBody}
-                    onChange={(e) => setUpdateBody(e.target.value)}
-                    placeholder="Describe milestone progress, test results, or build updates..."
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <FileInput
-                      name="photos"
-                      multiple
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      maxSizeMb={10}
-                      className="flex-1 min-w-[240px]"
-                    />
-                    <Button type="submit" disabled={isPending}>
-                      Publish Update
-                    </Button>
-                  </div>
-                </form>
-              )}
-
-              {/* Existing Updates */}
-              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-                {updates.map((u) => (
-                  <div key={u.id} className="p-4 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{u.title}</p>
-                      <span className="font-mono text-xs text-[var(--fg-muted)]">
-                        {formatDateEn(u.published_at)} · {u.photo_paths.length} photo(s)
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-line text-xs text-[var(--fg-muted)]">{u.body}</p>
-                  </div>
+            if (candidates.length === 0) return null;
+            return (
+              <div className="absolute bottom-full left-3 right-3 mb-1 max-h-44 overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] shadow-md">
+                {candidates.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      setChatDraft((prev) =>
+                        prev.replace(/@([^\s@]*)$/, `@${c.label} `),
+                      );
+                    }}
+                    className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <span className="font-medium">@{c.label}</span>
+                    <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                      {c.sub}
+                    </span>
+                  </button>
                 ))}
               </div>
-            </>
-          )}
-        </div>
-      )}
+            );
+          })()}
 
-      {/* TAB 5: DOCUMENTS & FILES VAULT */}
-      {tab === "documents" && (
-        <div className="space-y-6">
-          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4 text-xs text-[var(--fg-muted)]">
-            <strong className="text-[var(--fg)]">Large-File Architecture:</strong> Files are not
-            stored in Supabase Storage (1 GB limit). Save organized links from{" "}
-            <strong className="text-[var(--fg)]">Google Drive, Figma, Notion, or GitHub</strong>
-            {r2Enabled
-              ? ", or upload directly to Cloudflare R2 (10 GB free, zero egress)."
-              : " — or add Cloudflare R2 env vars later to enable direct multi-GB uploads."}
-          </div>
-
-          {/* Add Document Form */}
-          <form
-            onSubmit={handleSaveDocument}
-            className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold">Add Project Document or File</h2>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setDocMode("external_link")}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
-                    docMode === "external_link"
-                      ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
-                      : "border-[var(--border)] text-[var(--fg-muted)]",
-                  )}
-                >
-                  <Link2 className="h-3 w-3" />
-                  External Link
-                </button>
-                {r2Enabled && (
-                  <button
-                    type="button"
-                    onClick={() => setDocMode("r2")}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
-                      docMode === "r2"
-                        ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
-                        : "border-[var(--border)] text-[var(--fg-muted)]",
-                    )}
-                  >
-                    <Upload className="h-3 w-3" />
-                    Upload (R2)
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Input
-                required
-                value={docTitle}
-                onChange={(e) => setDocTitle(e.target.value)}
-                placeholder="Document title (e.g. GDD v1.4, Build v0.3)"
-                className="sm:col-span-2"
-              />
-              <select
-                value={docCategory}
-                onChange={(e) =>
-                  setDocCategory(
-                    e.target.value as
-                    | "gdd"
-                    | "design"
-                    | "build"
-                    | "legal_funding"
-                    | "reference"
-                    | "general",
-                  )
-                }
-                className="flex h-10 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
-              >
-                <option value="gdd">GDD / Technical Spec</option>
-                <option value="design">Art / Audio / Design</option>
-                <option value="build">Game / App Build</option>
-                <option value="legal_funding">Legal &amp; Funding Docs</option>
-                <option value="reference">Research &amp; Reference</option>
-                <option value="general">General</option>
-              </select>
-            </div>
-
-            {docMode === "external_link" ? (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Input
-                  required
-                  type="url"
-                  value={docUrl}
-                  onChange={(e) => setDocUrl(e.target.value)}
-                  placeholder="https://drive.google.com/... or Figma / Notion / GitHub URL"
-                  className="sm:col-span-2"
-                />
-                <Input
-                  value={docSizeLabel}
-                  onChange={(e) => setDocSizeLabel(e.target.value)}
-                  placeholder="Size (optional, e.g. 1.2 GB)"
-                />
-              </div>
-            ) : (
-              <FileInput
-                required
-                maxSizeMb={25}
-                onFilesChange={(files) => setDocFile(files[0] ?? null)}
-              />
-            )}
-
+          <form onSubmit={handleSendChatMessage} className="flex items-center gap-2">
             <Input
-              value={docNotes}
-              onChange={(e) => setDocNotes(e.target.value)}
-              placeholder="Optional notes (version, access instructions, changelog)..."
+              value={chatDraft}
+              onChange={(e) => setChatDraft(e.target.value)}
+              placeholder={`Message ${project.title} team... (type @ to tag someone)`}
+              maxLength={4000}
+              className="flex-1 bg-[var(--surface)] text-xs"
             />
-
-            <div className="flex justify-end">
-              <Button type="submit" disabled={isPending || docUploading}>
-                {docUploading ? "Uploading to R2..." : "Save Document"}
-              </Button>
-            </div>
+            <Button type="submit" size="sm" disabled={isPending || !chatDraft.trim()}>
+              <Send className="mr-1.5 h-3.5 w-3.5" />
+              Send
+            </Button>
           </form>
+        </div>
+      </div>
+    )}
 
-          {/* Documents List */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <select
-                value={docCategoryFilter}
-                onChange={(e) => setDocCategoryFilter(e.target.value)}
-                className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
-              >
-                <option value="all">All Categories</option>
-                <option value="gdd">GDD / Technical Spec</option>
-                <option value="design">Art / Audio / Design</option>
-                <option value="build">Game / App Build</option>
-                <option value="legal_funding">Legal &amp; Funding Docs</option>
-                <option value="reference">Research &amp; Reference</option>
-                <option value="general">General</option>
-              </select>
-            </div>
+    {/* TAB 4: MILESTONES & DELIVERABLES (FUNDING SYNC) */}
+    {tab === "milestones" && (
+      <div className="space-y-6">
+        {!fundingProgram ? (
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
+            <p className="text-sm font-medium">No Funding Program linked to {project.title} yet.</p>
+            {currentUser.role === "admin" && allFundingPrograms.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-[var(--fg-muted)]">Link existing program:</span>
+                {allFundingPrograms.map((fp) => (
+                  <Button
+                    key={fp.id}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={() =>
+                      startTransition(async () => {
+                        const res = await linkFundingProgramToProjectAction(
+                          fp.id,
+                          project.id,
+                          project.slug,
+                        );
+                        setFeedback({ ok: res.ok, text: res.message });
+                      })
+                    }
+                  >
+                    Link &ldquo;{fp.program_name}&rdquo;
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Milestones with Issue Sync */}
+            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold">Funding Milestones</h2>
+                  <p className="text-xs text-[var(--fg-muted)]">
+                    Issues linked to a milestone automatically compute completion rate. PM/Admin
+                    can sync directly to public <code>/funding</code>.
+                  </p>
+                </div>
+              </div>
 
-            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
-              {initialDocuments
-                .filter((d) => docCategoryFilter === "all" || d.category === docCategoryFilter)
-                .map((doc) => {
-                  const uploader = doc.uploaded_by ? userMap.get(doc.uploaded_by) : null;
-                  const canDelete = isPmOrAdmin || doc.uploaded_by === currentUser.id;
+              <div className="divide-y divide-[var(--border)]">
+                {milestones.map((m) => {
+                  const linked = initialIssues.filter((i) => i.milestone_id === m.id);
+                  const done = linked.filter((i) => i.state === "done").length;
+                  const computedPct =
+                    linked.length > 0 ? Math.round((done / linked.length) * 100) : m.progress;
+
                   return (
-                    <div
-                      key={doc.id}
-                      className="flex flex-wrap items-center justify-between gap-3 p-4"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--fg-muted)]">
-                            {doc.category.replace("_", " ")}
-                          </span>
-                          <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
-                            {doc.storage_provider === "r2" ? "R2" : "Link"}
-                          </span>
-                          <span className="text-sm font-medium">{doc.title}</span>
-                          {doc.file_size_label && (
-                            <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-                              ({doc.file_size_label})
-                            </span>
-                          )}
+                    <div key={m.id} className="py-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium">{m.title}</p>
+                          <p className="font-mono text-xs text-[var(--fg-muted)]">
+                            Target: {formatDateEn(m.target_date)} · Public progress: {m.progress}% ·{" "}
+                            {linked.length} linked issues ({done} done → {computedPct}%)
+                          </p>
                         </div>
-                        {doc.notes && (
-                          <p className="text-xs text-[var(--fg-muted)]">{doc.notes}</p>
-                        )}
-                        <p className="font-mono text-[10px] text-[var(--fg-muted)]">
-                          Added by {uploader?.full_name || uploader?.email || "Member"} ·{" "}
-                          {formatDateEn(doc.created_at)}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-2">
-                        {doc.storage_provider === "r2" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleOpenR2Document(doc.url)}
-                          >
-                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                            Download
-                          </Button>
-                        ) : (
-                          <a
-                            href={doc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] px-3 py-1.5 text-xs hover:border-[var(--brand-mark)]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Open
-                          </a>
-                        )}
-
-                        {canDelete && (
+                        {isPmOrAdmin && linked.length > 0 && (
                           <Button
                             type="button"
                             size="sm"
@@ -1576,252 +1162,667 @@ export function PlaneWorkspace({
                             disabled={isPending}
                             onClick={() =>
                               startTransition(async () => {
-                                const res = await deleteProjectDocumentAction(doc.id, project.slug);
+                                const nextStatus =
+                                  computedPct >= 100
+                                    ? "completed"
+                                    : computedPct > 0
+                                      ? "in_progress"
+                                      : "planned";
+                                const res = await syncMilestoneProgressAction(
+                                  m.id,
+                                  computedPct,
+                                  nextStatus,
+                                  project.slug,
+                                );
                                 setFeedback({ ok: res.ok, text: res.message });
                               })
                             }
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            Sync {computedPct}% to /funding
                           </Button>
                         )}
                       </div>
                     </div>
                   );
                 })}
-              {initialDocuments.length === 0 && (
-                <p className="p-6 text-center text-xs text-[var(--fg-muted)]">
-                  No documents or files saved for this project yet.
-                </p>
+              </div>
+
+              {isPmOrAdmin && (
+                <form
+                  action={(fd) =>
+                    startTransition(async () => {
+                      const res = await upsertFundingMilestoneAction(fd);
+                      setFeedback({ ok: res.ok, text: res.message });
+                    })
+                  }
+                  className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4"
+                >
+                  <input type="hidden" name="program_id" value={fundingProgram.id} />
+                  <input type="hidden" name="is_public" value="on" />
+                  <Input name="title" required placeholder="New milestone title" className="sm:col-span-2" />
+                  <Input name="target_date" type="date" required />
+                  <Button type="submit" disabled={isPending}>
+                    Add Milestone
+                  </Button>
+                </form>
               )}
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* ISSUE CREATE / DETAIL MODAL */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-6 space-y-5">
-            <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-              <span className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
-                {editingIssue
-                  ? `${projectKey}-${editingIssue.sequence_id}`
-                  : `New Issue in ${projectKey}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            {/* Deliverables */}
+            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+              <h2 className="text-sm font-semibold">Deliverables ({deliverables.length})</h2>
+              <div className="divide-y divide-[var(--border)]">
+                {deliverables.map((d) => {
+                  const count = initialIssues.filter((i) => i.deliverable_id === d.id).length;
+                  return (
+                    <div key={d.id} className="flex items-center justify-between py-2.5 text-xs">
+                      <span className="font-medium">{d.title}</span>
+                      <div className="flex items-center gap-3 font-mono text-[var(--fg-muted)]">
+                        <span>{count} issues</span>
+                        <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5">
+                          {d.status}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {isPmOrAdmin && (
+                <form
+                  action={(fd) =>
+                    startTransition(async () => {
+                      const res = await upsertFundingDeliverableAction(fd);
+                      setFeedback({ ok: res.ok, text: res.message });
+                    })
+                  }
+                  className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4"
+                >
+                  <input type="hidden" name="program_id" value={fundingProgram.id} />
+                  <input type="hidden" name="is_public" value="on" />
+                  <Input name="title" required placeholder="New deliverable title" className="sm:col-span-2" />
+                  <Input name="status" defaultValue="Planned" required placeholder="Status" />
+                  <Button type="submit" disabled={isPending}>
+                    Add Deliverable
+                  </Button>
+                </form>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    )}
+
+    {/* TAB 4: FUNDING & PROGRESS UPDATES */}
+    {tab === "funding" && (
+      <div className="space-y-6">
+        {!fundingProgram ? (
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-6 text-xs text-[var(--fg-muted)]">
+            No Funding Program linked to this project yet.
+          </div>
+        ) : (
+          <>
+            {/* Budget Summary */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Total Grant</p>
+                <p className="mt-1 font-mono text-lg font-semibold">
+                  {formatIdr(fundingProgram.total_budget_idr)}
+                </p>
+              </div>
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Planned Items</p>
+                <p className="mt-1 font-mono text-lg font-semibold">
+                  {formatIdr(totalBudgetPlanned)}
+                </p>
+              </div>
+              <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-4">
+                <p className="font-mono text-[11px] uppercase text-[var(--fg-muted)]">Used to Date</p>
+                <p className="mt-1 font-mono text-lg font-semibold">
+                  {formatIdr(totalBudgetUsed)}
+                </p>
+              </div>
             </div>
 
-            <form onSubmit={handleSaveIssue} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium">Title</label>
-                <Input
-                  required
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder="Issue title"
-                  className="mt-1.5"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Description</label>
-                <Textarea
-                  value={formDesc}
-                  onChange={(e) => setFormDesc(e.target.value)}
-                  placeholder="Acceptance criteria, notes, or links..."
-                  className="mt-1.5"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="block text-xs font-medium">State</label>
-                  <select
-                    value={formState}
-                    onChange={(e) => setFormState(e.target.value as IssueState)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+            {/* Publish Update Form (PM & Admin) */}
+            {isPmOrAdmin && (
+              <form
+                action={(fd) =>
+                  startTransition(async () => {
+                    const res = await upsertFundingUpdateAction(fd);
+                    setFeedback({ ok: res.ok, text: res.message });
+                    if (res.ok) {
+                      setUpdateTitle("");
+                      setUpdateBody("");
+                    }
+                  })
+                }
+                className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Publish Progress Update to /funding</h2>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleDraftUpdateFromDoneIssues}
                   >
-                    {ISSUE_STATES.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
+                    Draft from Done Issues
+                  </Button>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium">Priority</label>
-                  <select
-                    value={formPriority}
-                    onChange={(e) => setFormPriority(e.target.value as IssuePriority)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="none">None</option>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
-                </div>
+                <input type="hidden" name="program_id" value={fundingProgram.id} />
+                <input type="hidden" name="is_public" value="on" />
 
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-medium">
-                    Assignees ({formAssignees.length} selected)
-                  </label>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2">
-                    {workspaceUsers.map((u) => {
-                      const checked = formAssignees.includes(u.user_id);
-                      return (
-                        <button
-                          key={u.user_id}
-                          type="button"
-                          onClick={() =>
-                            setFormAssignees((prev) =>
-                              checked
-                                ? prev.filter((id) => id !== u.user_id)
-                                : [...prev, u.user_id],
-                            )
-                          }
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-xs cursor-pointer transition-colors",
-                            checked
-                              ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
-                              : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]",
-                          )}
-                        >
-                          <span>{u.full_name || u.email}</span>
-                          <span className="font-mono text-[9px] uppercase opacity-70">
-                            {u.role}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium">Due Date</label>
+                <div className="grid gap-4 sm:grid-cols-3">
                   <Input
+                    name="title"
+                    required
+                    value={updateTitle}
+                    onChange={(e) => setUpdateTitle(e.target.value)}
+                    placeholder="Update title"
+                    className="sm:col-span-2"
+                  />
+                  <Input
+                    name="published_at"
                     type="date"
-                    value={formDueDate}
-                    onChange={(e) => setFormDueDate(e.target.value)}
-                    className="mt-1.5 h-9 text-xs"
+                    required
+                    defaultValue={new Date().toISOString().slice(0, 10)}
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium">Funding Milestone</label>
-                  <select
-                    value={formMilestone}
-                    onChange={(e) => setFormMilestone(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="">— None —</option>
-                    {milestones.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Textarea
+                  name="body"
+                  required
+                  value={updateBody}
+                  onChange={(e) => setUpdateBody(e.target.value)}
+                  placeholder="Describe milestone progress, test results, or build updates..."
+                />
 
-                <div>
-                  <label className="block text-xs font-medium">Funding Deliverable</label>
-                  <select
-                    value={formDeliverable}
-                    onChange={(e) => setFormDeliverable(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <FileInput
+                    name="photos"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    maxSizeMb={10}
+                    className="flex-1 min-w-[240px]"
+                  />
+                  <Button type="submit" disabled={isPending}>
+                    Publish Update
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {/* Existing Updates */}
+            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+              {updates.map((u) => (
+                <div key={u.id} className="p-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium">{u.title}</p>
+                    <span className="font-mono text-xs text-[var(--fg-muted)]">
+                      {formatDateEn(u.published_at)} · {u.photo_paths.length} photo(s)
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-line text-xs text-[var(--fg-muted)]">{u.body}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    )}
+
+    {/* TAB 5: DOCUMENTS & FILES VAULT */}
+    {tab === "documents" && (
+      <div className="space-y-6">
+        <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)] p-4 text-xs text-[var(--fg-muted)]">
+          <strong className="text-[var(--fg)]">Large-File Architecture:</strong> Files are not
+          stored in Supabase Storage (1 GB limit). Save organized links from{" "}
+          <strong className="text-[var(--fg)]">Google Drive, Figma, Notion, or GitHub</strong>
+          {r2Enabled
+            ? ", or upload directly to Cloudflare R2 (10 GB free, zero egress)."
+            : " — or add Cloudflare R2 env vars later to enable direct multi-GB uploads."}
+        </div>
+
+        {/* Add Document Form */}
+        <form
+          onSubmit={handleSaveDocument}
+          className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Add Project Document or File</h2>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDocMode("external_link")}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
+                  docMode === "external_link"
+                    ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                    : "border-[var(--border)] text-[var(--fg-muted)]",
+                )}
+              >
+                <Link2 className="h-3 w-3" />
+                External Link
+              </button>
+              {r2Enabled && (
+                <button
+                  type="button"
+                  onClick={() => setDocMode("r2")}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-[2px] border px-2.5 py-1 text-xs cursor-pointer",
+                    docMode === "r2"
+                      ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                      : "border-[var(--border)] text-[var(--fg-muted)]",
+                  )}
+                >
+                  <Upload className="h-3 w-3" />
+                  Upload (R2)
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Input
+              required
+              value={docTitle}
+              onChange={(e) => setDocTitle(e.target.value)}
+              placeholder="Document title (e.g. GDD v1.4, Build v0.3)"
+              className="sm:col-span-2"
+            />
+            <select
+              value={docCategory}
+              onChange={(e) =>
+                setDocCategory(
+                  e.target.value as
+                  | "gdd"
+                  | "design"
+                  | "build"
+                  | "legal_funding"
+                  | "reference"
+                  | "general",
+                )
+              }
+              className="flex h-10 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-3 text-xs"
+            >
+              <option value="gdd">GDD / Technical Spec</option>
+              <option value="design">Art / Audio / Design</option>
+              <option value="build">Game / App Build</option>
+              <option value="legal_funding">Legal &amp; Funding Docs</option>
+              <option value="reference">Research &amp; Reference</option>
+              <option value="general">General</option>
+            </select>
+          </div>
+
+          {docMode === "external_link" ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Input
+                required
+                type="url"
+                value={docUrl}
+                onChange={(e) => setDocUrl(e.target.value)}
+                placeholder="https://drive.google.com/... or Figma / Notion / GitHub URL"
+                className="sm:col-span-2"
+              />
+              <Input
+                value={docSizeLabel}
+                onChange={(e) => setDocSizeLabel(e.target.value)}
+                placeholder="Size (optional, e.g. 1.2 GB)"
+              />
+            </div>
+          ) : (
+            <FileInput
+              required
+              maxSizeMb={25}
+              onFilesChange={(files) => setDocFile(files[0] ?? null)}
+            />
+          )}
+
+          <Input
+            value={docNotes}
+            onChange={(e) => setDocNotes(e.target.value)}
+            placeholder="Optional notes (version, access instructions, changelog)..."
+          />
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={isPending || docUploading}>
+              {docUploading ? "Uploading to R2..." : "Save Document"}
+            </Button>
+          </div>
+        </form>
+
+        {/* Documents List */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <select
+              value={docCategoryFilter}
+              onChange={(e) => setDocCategoryFilter(e.target.value)}
+              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+            >
+              <option value="all">All Categories</option>
+              <option value="gdd">GDD / Technical Spec</option>
+              <option value="design">Art / Audio / Design</option>
+              <option value="build">Game / App Build</option>
+              <option value="legal_funding">Legal &amp; Funding Docs</option>
+              <option value="reference">Research &amp; Reference</option>
+              <option value="general">General</option>
+            </select>
+          </div>
+
+          <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+            {initialDocuments
+              .filter((d) => docCategoryFilter === "all" || d.category === docCategoryFilter)
+              .map((doc) => {
+                const uploader = doc.uploaded_by ? userMap.get(doc.uploaded_by) : null;
+                const canDelete = isPmOrAdmin || doc.uploaded_by === currentUser.id;
+                return (
+                  <div
+                    key={doc.id}
+                    className="flex flex-wrap items-center justify-between gap-3 p-4"
                   >
-                    <option value="">— None —</option>
-                    {deliverables.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.title}
-                      </option>
-                    ))}
-                  </select>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--fg-muted)]">
+                          {doc.category.replace("_", " ")}
+                        </span>
+                        <span className="rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                          {doc.storage_provider === "r2" ? "R2" : "Link"}
+                        </span>
+                        <span className="text-sm font-medium">{doc.title}</span>
+                        {doc.file_size_label && (
+                          <span className="font-mono text-[11px] text-[var(--fg-muted)]">
+                            ({doc.file_size_label})
+                          </span>
+                        )}
+                      </div>
+                      {doc.notes && (
+                        <p className="text-xs text-[var(--fg-muted)]">{doc.notes}</p>
+                      )}
+                      <p className="font-mono text-[10px] text-[var(--fg-muted)]">
+                        Added by {uploader?.full_name || uploader?.email || "Member"} ·{" "}
+                        {formatDateEn(doc.created_at)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {doc.storage_provider === "r2" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleOpenR2Document(doc.url)}
+                        >
+                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                          Download
+                        </Button>
+                      ) : (
+                        <a
+                          href={doc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border)] px-3 py-1.5 text-xs hover:border-[var(--brand-mark)]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open
+                        </a>
+                      )}
+
+                      {canDelete && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isPending}
+                          onClick={() =>
+                            startTransition(async () => {
+                              const res = await deleteProjectDocumentAction(doc.id, project.slug);
+                              setFeedback({ ok: res.ok, text: res.message });
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            {initialDocuments.length === 0 && (
+              <p className="p-6 text-center text-xs text-[var(--fg-muted)]">
+                No documents or files saved for this project yet.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+
+    {/* ISSUE CREATE / DETAIL MODAL */}
+    {modalOpen && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+            <span className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
+              {editingIssue
+                ? `${projectKey}-${editingIssue.sequence_id}`
+                : `New Issue in ${projectKey}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleSaveIssue} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium">Title</label>
+              <Input
+                required
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                placeholder="Issue title"
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium">Description</label>
+              <Textarea
+                value={formDesc}
+                onChange={(e) => setFormDesc(e.target.value)}
+                placeholder="Acceptance criteria, notes, or links..."
+                className="mt-1.5"
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="block text-xs font-medium">State</label>
+                <select
+                  value={formState}
+                  onChange={(e) => setFormState(e.target.value as IssueState)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  {ISSUE_STATES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Priority</label>
+                <select
+                  value={formPriority}
+                  onChange={(e) => setFormPriority(e.target.value as IssuePriority)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="none">None</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium">
+                  Assignees ({formAssignees.length} selected)
+                </label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2">
+                  {workspaceUsers.map((u) => {
+                    const checked = formAssignees.includes(u.user_id);
+                    return (
+                      <button
+                        key={u.user_id}
+                        type="button"
+                        onClick={() =>
+                          setFormAssignees((prev) =>
+                            checked
+                              ? prev.filter((id) => id !== u.user_id)
+                              : [...prev, u.user_id],
+                          )
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-xs cursor-pointer transition-colors",
+                          checked
+                            ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                            : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]",
+                        )}
+                      >
+                        <span>{u.full_name || u.email}</span>
+                        <span className="font-mono text-[9px] uppercase opacity-70">
+                          {u.role}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium">Labels (comma separated)</label>
+                <label className="block text-xs font-medium">Due Date</label>
                 <Input
-                  value={formLabels}
-                  onChange={(e) => setFormLabels(e.target.value)}
-                  placeholder="gameplay, shader, bug"
+                  type="date"
+                  value={formDueDate}
+                  onChange={(e) => setFormDueDate(e.target.value)}
                   className="mt-1.5 h-9 text-xs"
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2">
-                {editingIssue &&
-                  (isPmOrAdmin || editingIssue.reporter_id === currentUser.id) ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isPending}
-                    onClick={() => handleDeleteIssue(editingIssue.id)}
-                  >
-                    <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                    Delete
-                  </Button>
-                ) : (
-                  <div />
-                )}
-                <Button type="submit" disabled={isPending}>
-                  {isPending ? "Saving..." : editingIssue ? "Save Issue" : "Create Issue"}
+              <div>
+                <label className="block text-xs font-medium">Funding Milestone</label>
+                <select
+                  value={formMilestone}
+                  onChange={(e) => setFormMilestone(e.target.value)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="">— None —</option>
+                  {milestones.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Funding Deliverable</label>
+                <select
+                  value={formDeliverable}
+                  onChange={(e) => setFormDeliverable(e.target.value)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="">— None —</option>
+                  {deliverables.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium">Labels (comma separated)</label>
+              <Input
+                value={formLabels}
+                onChange={(e) => setFormLabels(e.target.value)}
+                placeholder="gameplay, shader, bug"
+                className="mt-1.5 h-9 text-xs"
+              />
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              {editingIssue &&
+                (isPmOrAdmin || editingIssue.reporter_id === currentUser.id) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => handleDeleteIssue(editingIssue.id)}
+                >
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                  Delete
                 </Button>
-              </div>
-            </form>
+              ) : (
+                <div />
+              )}
+              <Button type="submit" disabled={isPending}>
+                {isPending ? "Saving..." : editingIssue ? "Save Issue" : "Create Issue"}
+              </Button>
+            </div>
+          </form>
 
-            {/* Comments Thread */}
-            {editingIssue && (
-              <div className="border-t border-[var(--border)] pt-4 space-y-3">
-                <h3 className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
-                  Activity &amp; Comments ({issueComments.length})
-                </h3>
+          {/* Comments Thread */}
+          {editingIssue && (
+            <div className="border-t border-[var(--border)] pt-4 space-y-3">
+              <h3 className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
+                Activity &amp; Comments ({issueComments.length})
+              </h3>
 
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {issueComments.map((c) => {
-                    const author = userMap.get(c.author_id);
-                    return (
-                      <div
-                        key={c.id}
-                        className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs"
-                      >
-                        <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
-                          <span className="font-medium text-[var(--fg)]">
-                            {author?.full_name || author?.email || "Member"}
-                          </span>
-                          <span className="font-mono">{formatDateEn(c.created_at)}</span>
-                        </div>
-                        <p className="mt-1 whitespace-pre-line">{c.body}</p>
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {issueComments.map((c) => {
+                  const author = userMap.get(c.author_id);
+                  return (
+                    <div
+                      key={c.id}
+                      className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+                        <span className="font-medium text-[var(--fg)]">
+                          {author?.full_name || author?.email || "Member"}
+                        </span>
+                        <span className="font-mono">{formatDateEn(c.created_at)}</span>
                       </div>
-                    );
-                  })}
-                </div>
-
-                <form onSubmit={handleAddComment} className="flex gap-2">
-                  <Input
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    placeholder="Write a comment..."
-                    className="h-9 text-xs"
-                  />
-                  <Button type="submit" size="sm" disabled={isPending || !commentText.trim()}>
-                    <Send className="h-3.5 w-3.5" />
-                  </Button>
-                </form>
+                      <p className="mt-1 whitespace-pre-line">{c.body}</p>
+                    </div>
+                  );
+                })}
               </div>
-            )}
-          </div>
+
+              <form onSubmit={handleAddComment} className="flex gap-2">
+                <Input
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Write a comment..."
+                  className="h-9 text-xs"
+                />
+                <Button type="submit" size="sm" disabled={isPending || !commentText.trim()}>
+                  <Send className="h-3.5 w-3.5" />
+                </Button>
+              </form>
+            </div>
+          )}
         </div>
-      )}
-    </div>
-  );
+      </div>
+    )}
+  </div>
+);
 }

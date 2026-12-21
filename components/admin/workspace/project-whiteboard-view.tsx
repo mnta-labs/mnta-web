@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   Download,
   Eraser,
@@ -113,12 +113,13 @@ export function ProjectWhiteboardView({
   const [color, setColor] = useState<string>("#08122b");
   const [strokeSize, setStrokeSize] = useState<number>(3);
   const [isPending, startTransition] = useTransition();
+  const wbChannelId = useId();
 
   // Realtime sync when a teammate saves the whiteboard during a Zoom meeting
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
     const channel = supabase
-      .channel(`whiteboard-${projectId}`)
+      .channel(`whiteboard-${projectId}-${wbChannelId}`)
       .on(
         "postgres_changes",
         {
@@ -139,7 +140,7 @@ export function ProjectWhiteboardView({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [projectId]);
+  }, [projectId, wbChannelId]);
 
   // Redraw canvas whenever elements or active stroke change
   useEffect(() => {

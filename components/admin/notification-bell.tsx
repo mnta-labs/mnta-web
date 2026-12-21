@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -28,6 +28,7 @@ export function NotificationBell({
   const [readIds, setReadIds] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
   const containerRef = useRef<HTMLDivElement>(null);
+  const instanceId = useId();
 
   const notifications = useMemo(() => {
     const readSet = new Set(readIds);
@@ -46,7 +47,7 @@ export function NotificationBell({
   useEffect(() => {
     const supabase = createBrowserSupabaseClient();
     const channel = supabase
-      .channel(`notifications-${userId}`)
+      .channel(`notifications-${userId}-${instanceId}`)
       .on(
         "postgres_changes",
         {
@@ -67,7 +68,7 @@ export function NotificationBell({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [userId, instanceId]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
