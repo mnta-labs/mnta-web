@@ -4,6 +4,8 @@ import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/data/public";
+import { sendResendWorkspaceInvite } from "@/lib/email";
+import { getSiteUrl } from "@/lib/env";
 import { createServerSupabaseClient, createServiceSupabaseClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/app/admin/actions";
 import type { IssuePriority, IssueState, WorkspaceRole } from "@/types/content";
@@ -141,11 +143,79 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
       .upsert({ user_id: targetUserId }, { onConflict: "user_id" });
   }
 
+  let emailNote = "";
+  const sendInvite = formData.get("send_invite") === "on";
+  if (sendInvite) {
+    const resendRes = await sendResendWorkspaceInvite({
+      toEmail: parsed.data.email,
+      fullName: parsed.data.full_name,
+      role: parsed.data.role,
+      tempPassword: parsed.data.password,
+    });
+
+    if (resendRes.sent) {
+      emailNote = " Invitation email with temporary credentials sent via Resend.";
+    } else if (resendRes.provider === "none") {
+      const supabase = await createServerSupabaseClient();
+      const { error: otpErr } = await supabase.auth.signInWithOtp({
+        email: parsed.data.email,
+        options: {
+          emailRedirectTo: `${getSiteUrl()}/auth/callback?next=/admin/change-password`,
+          shouldCreateUser: false,
+        },
+      });
+      emailNote = otpErr
+        ? ` (Note: Supabase email failed: ${otpErr.message}. Share credentials manually.)`
+        : " Sign-in link email sent via Supabase Auth.";
+    } else {
+      emailNote = ` (Note: Resend email failed: ${resendRes.error ?? "unknown"}. Share credentials manually.)`;
+    }
+  }
+
   revalidatePath("/admin/accounts");
   return {
     ok: true,
-    message: `Account created for ${parsed.data.email}. They must change their temporary password on first sign-in.`,
+    message: `Account created for ${parsed.data.email}.${emailNote}`,
   };
+}
+
+export async function resendWorkspaceInviteAction(userId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const supabase = await createServerSupabaseClient();
+
+  const { data: wsUser } = await supabase
+    .from("workspace_users")
+    .select("email, full_name, role, is_active")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (!wsUser || !wsUser.is_active) {
+    return { ok: false, message: "Active workspace user not found." };
+  }
+
+  const resendRes = await sendResendWorkspaceInvite({
+    toEmail: wsUser.email,
+    fullName: wsUser.full_name || wsUser.email,
+    role: wsUser.role,
+  });
+
+  if (resendRes.sent) {
+    return { ok: true, message: `Invitation email sent to ${wsUser.email} via Resend.` };
+  }
+
+  const { error: otpErr } = await supabase.auth.signInWithOtp({
+    email: wsUser.email,
+    options: {
+      emailRedirectTo: `${getSiteUrl()}/auth/callback?next=/admin/change-password`,
+      shouldCreateUser: false,
+    },
+  });
+
+  if (otpErr) {
+    return { ok: false, message: `Could not send login email: ${otpErr.message}` };
+  }
+
+  return { ok: true, message: `Sign-in link sent to ${wsUser.email} via Supabase Auth.` };
 }
 
 export async function updateWorkspaceAccountAction(

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { KeyRound, Plus, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Mail, Plus, RefreshCw, Shield, UserCheck, UserX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   createWorkspaceAccountAction,
+  resendWorkspaceInviteAction,
   resetWorkspacePasswordAction,
   updateWorkspaceAccountAction,
 } from "@/app/admin/workspace-actions";
@@ -209,7 +210,11 @@ export function AccountsManager({
           </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <label className="flex items-center gap-2 text-xs text-[var(--fg-muted)] cursor-pointer">
+            <input type="checkbox" name="send_invite" defaultChecked className="h-3.5 w-3.5" />
+            Send login invitation email to user automatically
+          </label>
           <Button type="submit" disabled={isPending}>
             {isPending ? "Creating..." : "Create Account"}
           </Button>
@@ -272,6 +277,23 @@ export function AccountsManager({
                       <option value="pm">PM</option>
                       <option value="member">MEMBER</option>
                     </select>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isPending || !acc.is_active}
+                      onClick={() => {
+                        setFeedback(null);
+                        startTransition(async () => {
+                          const res = await resendWorkspaceInviteAction(acc.user_id);
+                          setFeedback({ ok: res.ok, text: res.message });
+                        });
+                      }}
+                    >
+                      <Mail className="mr-1.5 h-3.5 w-3.5" />
+                      Send Login Email
+                    </Button>
 
                     <Button
                       type="button"
