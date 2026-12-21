@@ -816,18 +816,20 @@ export function PlaneWorkspace({
 
       {/* TAB 3: TEAM-ONLY PROJECT CHAT */}
       {tab === "chat" && (
-        <div className="flex h-[65vh] min-h-[420px] flex-col rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
+        <div className="flex h-[65vh] min-h-[420px] flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <MessagesSquare className="h-4 w-4 text-[var(--brand-mark)]" />
-              <span className="text-xs font-semibold">Team Discussion — {project.title}</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <MessagesSquare className="h-4 w-4 shrink-0 text-[var(--brand-mark)]" />
+              <span className="truncate text-xs font-semibold">
+                Team Discussion — {project.title}
+              </span>
             </div>
             <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
-              Team-only · Visible to all members (no private DMs)
+              Team-only · Visible to all members
             </span>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
             {chatMessages.length === 0 ? (
               <div className="flex h-full items-center justify-center text-center text-xs text-[var(--fg-muted)]">
                 No messages yet. Start a team discussion for {project.title}.
@@ -850,23 +852,37 @@ export function PlaneWorkspace({
                   <div
                     key={msg.id}
                     className={cn(
-                      "rounded-[2px] border p-3 text-xs space-y-1.5",
-                      isOwn
-                        ? "border-[var(--fg)]/30 bg-[var(--bg)]"
-                        : "border-[var(--border)] bg-[var(--bg-subtle)]",
+                      "flex gap-2.5",
+                      isOwn ? "justify-end" : "justify-start",
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] font-mono text-[9px] font-semibold">
-                          {getInitials(authorName)}
+                    {!isOwn && (
+                      <span
+                        title={authorName}
+                        className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[10px] font-semibold text-[var(--fg)]"
+                      >
+                        {getInitials(authorName)}
+                      </span>
+                    )}
+
+                    <div
+                      className={cn(
+                        "flex max-w-[80%] flex-col gap-1 sm:max-w-[68%]",
+                        isOwn ? "items-end" : "items-start",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "flex flex-wrap items-center gap-1.5 px-0.5 text-[11px]",
+                          isOwn ? "flex-row-reverse" : "flex-row",
+                        )}
+                      >
+                        <span className="font-medium text-[var(--fg)]">
+                          {isOwn ? "You" : authorName}
                         </span>
-                        <span className="font-medium text-[var(--fg)]">{authorName}</span>
-                        <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.5 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
+                        <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.2 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
                           {authorRole}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] text-[var(--fg-muted)]">
                           {timeLabel}
                         </span>
@@ -887,10 +903,18 @@ export function PlaneWorkspace({
                           </button>
                         )}
                       </div>
+
+                      <div
+                        className={cn(
+                          "rounded-[2px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line break-words",
+                          isOwn
+                            ? "bg-[var(--fg)] text-[var(--bg)]"
+                            : "border border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg)]",
+                        )}
+                      >
+                        {msg.body}
+                      </div>
                     </div>
-                    <p className="whitespace-pre-line leading-relaxed text-[var(--fg)] pl-7">
-                      {msg.body}
-                    </p>
                   </div>
                 );
               })
