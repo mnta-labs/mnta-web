@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export default async function AdminOverviewPage() {
+  await requireAdmin();
   const supabase = await createServerSupabaseClient();
 
   const [

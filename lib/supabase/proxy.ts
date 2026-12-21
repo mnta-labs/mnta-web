@@ -46,10 +46,11 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (isLoginRoute && userId) {
-    const { data: isAdmin } = await supabase.rpc("is_admin");
-    if (isAdmin) {
+    const { data: isMember } = await supabase.rpc("is_workspace_member");
+    const { data: isAdmin } = isMember ? { data: true } : await supabase.rpc("is_admin");
+    if (isMember || isAdmin) {
       const adminUrl = request.nextUrl.clone();
-      adminUrl.pathname = "/admin";
+      adminUrl.pathname = "/admin/workspace";
       adminUrl.search = "";
       return NextResponse.redirect(adminUrl);
     }

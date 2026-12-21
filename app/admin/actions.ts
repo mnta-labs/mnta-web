@@ -2,7 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireAdmin, requirePmOrAdmin } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/data/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -242,7 +242,7 @@ export async function updateProjectProgressAction(
   progress: number,
   status: "ongoing" | "completed",
 ): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const safeProgress = Math.max(0, Math.min(100, Math.round(progress)));
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase
@@ -632,7 +632,7 @@ export async function deleteFundingBudgetItemAction(id: string): Promise<ActionR
 }
 
 export async function upsertFundingMilestoneAction(formData: FormData): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const id = String(formData.get("id") ?? "").trim() || undefined;
 
@@ -676,7 +676,7 @@ export async function upsertFundingMilestoneAction(formData: FormData): Promise<
 }
 
 export async function deleteFundingMilestoneAction(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("funding_milestones").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
@@ -685,7 +685,7 @@ export async function deleteFundingMilestoneAction(id: string): Promise<ActionRe
 }
 
 export async function upsertFundingDeliverableAction(formData: FormData): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const id = String(formData.get("id") ?? "").trim() || undefined;
 
@@ -725,7 +725,7 @@ export async function upsertFundingDeliverableAction(formData: FormData): Promis
 }
 
 export async function deleteFundingDeliverableAction(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("funding_deliverables").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
@@ -734,7 +734,7 @@ export async function deleteFundingDeliverableAction(id: string): Promise<Action
 }
 
 export async function upsertFundingUpdateAction(formData: FormData): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const id = String(formData.get("id") ?? "").trim() || undefined;
 
@@ -797,7 +797,7 @@ export async function upsertFundingUpdateAction(formData: FormData): Promise<Act
 }
 
 export async function deleteFundingUpdateAction(id: string): Promise<ActionResult> {
-  await requireAdmin();
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("funding_updates").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };

@@ -1,7 +1,9 @@
+import { requirePmOrAdmin } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ProjectManager, type AdminProjectItem } from "@/components/admin/project-manager";
 
 export default async function AdminProjectsPage() {
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
 
   const [{ data: projects }, { data: techRows }, { data: memberLinks }, { data: mediaRows }, { data: allMembers }] =

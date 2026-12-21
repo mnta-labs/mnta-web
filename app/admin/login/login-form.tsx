@@ -28,13 +28,44 @@ export function LoginForm() {
           setMessage({ type: "error", text: "Invalid email or password." });
           return;
         }
-        const { data: isAdmin } = await supabase.rpc("is_admin");
-        if (!isAdmin) {
+        const { data: userData } = await supabase.auth.getUser();
+        const uid = userData.user?.id;
+
+        let allowed = false;
+        let mustChange = false;
+        let role: string | null = null;
+
+        if (uid) {
+          const { data: wsUser, error: wsErr } = await supabase
+            .from("workspace_users")
+            .select("role, is_active, must_change_password")
+            .eq("user_id", uid)
+            .maybeSingle();
+
+          if (!wsErr && wsUser) {
+            allowed = wsUser.is_active;
+            mustChange = wsUser.must_change_password;
+            role = wsUser.role;
+          } else {
+            const { data: isAdmin } = await supabase.rpc("is_admin");
+            allowed = Boolean(isAdmin);
+            role = isAdmin ? "admin" : null;
+          }
+        }
+
+        if (!allowed) {
           await supabase.auth.signOut();
-          setMessage({ type: "error", text: "This account does not have admin access." });
+          setMessage({ type: "error", text: "This account does not have workspace access." });
           return;
         }
-        router.push("/admin");
+
+        if (mustChange) {
+          router.push("/admin/change-password");
+          router.refresh();
+          return;
+        }
+
+        router.push(role === "admin" ? "/admin" : "/admin/workspace");
         router.refresh();
       } else {
         const redirectTo = `${window.location.origin}/auth/callback?next=/admin`;

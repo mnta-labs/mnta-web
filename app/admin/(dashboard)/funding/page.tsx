@@ -1,7 +1,9 @@
+import { requirePmOrAdmin } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { FundingManager } from "@/components/admin/funding-manager";
 
 export default async function AdminFundingPage() {
+  await requirePmOrAdmin();
   const supabase = await createServerSupabaseClient();
 
   const { data: program } = await supabase

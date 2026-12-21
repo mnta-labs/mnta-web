@@ -152,6 +152,7 @@ export type Database = {
           id: string;
           is_published: boolean;
           links: Json;
+          project_key: string | null;
           progress: number;
           slug: string;
           sort_order: number;
@@ -168,6 +169,7 @@ export type Database = {
           id?: string;
           is_published?: boolean;
           links?: Json;
+          project_key?: string | null;
           progress?: number;
           slug: string;
           sort_order?: number;
@@ -184,6 +186,7 @@ export type Database = {
           id?: string;
           is_published?: boolean;
           links?: Json;
+          project_key?: string | null;
           progress?: number;
           slug?: string;
           sort_order?: number;
@@ -386,6 +389,7 @@ export type Database = {
           id: string;
           is_public: boolean;
           program_name: string;
+          project_id: string | null;
           project_name: string;
           start_date: string;
           summary: string;
@@ -400,6 +404,7 @@ export type Database = {
           id?: string;
           is_public?: boolean;
           program_name: string;
+          project_id?: string | null;
           project_name: string;
           start_date: string;
           summary?: string;
@@ -414,6 +419,7 @@ export type Database = {
           id?: string;
           is_public?: boolean;
           program_name?: string;
+          project_id?: string | null;
           project_name?: string;
           start_date?: string;
           summary?: string;
@@ -475,6 +481,120 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_users: {
+        Row: {
+          created_at: string;
+          email: string;
+          full_name: string;
+          is_active: boolean;
+          must_change_password: boolean;
+          role: Database["public"]["Enums"]["workspace_role"];
+          team_member_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          email: string;
+          full_name?: string;
+          is_active?: boolean;
+          must_change_password?: boolean;
+          role?: Database["public"]["Enums"]["workspace_role"];
+          team_member_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          email?: string;
+          full_name?: string;
+          is_active?: boolean;
+          must_change_password?: boolean;
+          role?: Database["public"]["Enums"]["workspace_role"];
+          team_member_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      project_issues: {
+        Row: {
+          assignee_id: string | null;
+          created_at: string;
+          deliverable_id: string | null;
+          description: string;
+          due_date: string | null;
+          id: string;
+          labels: string[];
+          milestone_id: string | null;
+          priority: Database["public"]["Enums"]["issue_priority"];
+          project_id: string;
+          reporter_id: string | null;
+          sequence_id: number;
+          sort_order: number;
+          state: Database["public"]["Enums"]["issue_state"];
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          assignee_id?: string | null;
+          created_at?: string;
+          deliverable_id?: string | null;
+          description?: string;
+          due_date?: string | null;
+          id?: string;
+          labels?: string[];
+          milestone_id?: string | null;
+          priority?: Database["public"]["Enums"]["issue_priority"];
+          project_id: string;
+          reporter_id?: string | null;
+          sequence_id?: number;
+          sort_order?: number;
+          state?: Database["public"]["Enums"]["issue_state"];
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          assignee_id?: string | null;
+          created_at?: string;
+          deliverable_id?: string | null;
+          description?: string;
+          due_date?: string | null;
+          id?: string;
+          labels?: string[];
+          milestone_id?: string | null;
+          priority?: Database["public"]["Enums"]["issue_priority"];
+          project_id?: string;
+          reporter_id?: string | null;
+          sequence_id?: number;
+          sort_order?: number;
+          state?: Database["public"]["Enums"]["issue_state"];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      issue_comments: {
+        Row: {
+          author_id: string;
+          body: string;
+          created_at: string;
+          id: string;
+          issue_id: string;
+        };
+        Insert: {
+          author_id: string;
+          body: string;
+          created_at?: string;
+          id?: string;
+          issue_id: string;
+        };
+        Update: {
+          author_id?: string;
+          body?: string;
+          created_at?: string;
+          id?: string;
+          issue_id?: string;
+        };
+        Relationships: [];
+      };
       team_members: {
         Row: {
           bio: string | null;
@@ -525,20 +645,39 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      complete_initial_password_change: {
+        Args: never;
+        Returns: undefined;
+      };
       contact_recent_count: {
         Args: { p_ip_hash: string; p_minutes?: number };
         Returns: number;
       };
+      get_my_workspace_role: {
+        Args: never;
+        Returns: string | null;
+      };
       is_admin: {
+        Args: never;
+        Returns: boolean;
+      };
+      is_pm_or_admin: {
+        Args: never;
+        Returns: boolean;
+      };
+      is_workspace_member: {
         Args: never;
         Returns: boolean;
       };
     };
     Enums: {
       funding_milestone_status: "planned" | "in_progress" | "completed";
+      issue_priority: "urgent" | "high" | "medium" | "low" | "none";
+      issue_state: "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled";
       project_category: "game" | "software";
       project_status: "ongoing" | "completed";
       service_group: "game" | "software";
+      workspace_role: "admin" | "pm" | "member";
     };
     CompositeTypes: {
       [_ in never]: never;

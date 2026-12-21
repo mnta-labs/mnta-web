@@ -91,3 +91,11 @@ export interface FundingBundle {
   updates: FundingUpdateRow[];
   documents: FundingDocumentRow[];
 }
+
+export type WorkspaceRole = Database["public"]["Enums"]["workspace_role"];
+export type IssueState = Database["public"]["Enums"]["issue_state"];
+export type IssuePriority = Database["public"]["Enums"]["issue_priority"];
+
+export type WorkspaceUserRow = Database["public"]["Tables"]["workspace_users"]["Row"];
+export type ProjectIssueRow = Database["public"]["Tables"]["project_issues"]["Row"];
+export type IssueCommentRow = Database["public"]["Tables"]["issue_comments"]["Row"];
