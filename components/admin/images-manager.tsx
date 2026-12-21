@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { updateSiteImageSlotAction } from "@/app/admin/actions";
 import { PhotoFrame } from "@/components/photo-frame";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { getPublicStorageUrl } from "@/lib/utils";
 import type { SiteImagesSettings } from "@/types/content";
@@ -147,11 +148,11 @@ export function ImagesManager({ initialImages }: { initialImages: SiteImagesSett
 
                 <div>
                   <label className="block text-xs font-medium">Upload Image (max 10 MB)</label>
-                  <input
+                  <FileInput
                     name="file"
-                    type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif"
-                    className="mt-1.5 block w-full text-xs file:mr-3 file:rounded-[2px] file:border file:border-[var(--border)] file:bg-transparent file:px-3 file:py-1.5 file:text-xs"
+                    maxSizeMb={10}
+                    className="mt-1.5"
                   />
                 </div>
               </div>

@@ -24,6 +24,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -304,9 +305,13 @@ export function PlaneWorkspace({
         setFeedback({ ok: false, text: "Select a file to upload to Cloudflare R2." });
         return;
       }
+      if (docFile.size > 25 * 1024 * 1024) {
+        setFeedback({ ok: false, text: "File must be 25 MB or smaller per upload." });
+        return;
+      }
       setDocUploading(true);
       try {
-        const presign = await getR2UploadUrlAction(project.id, docFile.name);
+        const presign = await getR2UploadUrlAction(project.id, docFile.name, docFile.size);
         if (!presign.ok || !presign.uploadUrl || !presign.objectKey) {
           setFeedback({ ok: false, text: presign.message ?? "Failed to get upload URL." });
           return;
@@ -332,7 +337,7 @@ export function PlaneWorkspace({
           category: docCategory,
           storage_provider: "r2",
           url: presign.objectKey,
-          file_size_label: docSizeLabel || sizeMb,
+          file_size_label: sizeMb,
           notes: docNotes,
         });
         setFeedback({ ok: res.ok, text: res.message });
@@ -964,12 +969,12 @@ export function PlaneWorkspace({
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <input
+                    <FileInput
                       name="photos"
-                      type="file"
                       multiple
                       accept="image/jpeg,image/png,image/webp,image/avif"
-                      className="text-xs text-[var(--fg-muted)]"
+                      maxSizeMb={10}
+                      className="flex-1 min-w-[240px]"
                     />
                     <Button type="submit" disabled={isPending}>
                       Publish Update
@@ -1080,8 +1085,8 @@ export function PlaneWorkspace({
               </select>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              {docMode === "external_link" ? (
+            {docMode === "external_link" ? (
+              <div className="grid gap-3 sm:grid-cols-3">
                 <Input
                   required
                   type="url"
@@ -1090,21 +1095,19 @@ export function PlaneWorkspace({
                   placeholder="https://drive.google.com/... or Figma / Notion / GitHub URL"
                   className="sm:col-span-2"
                 />
-              ) : (
-                <input
-                  type="file"
-                  required
-                  onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
-                  className="sm:col-span-2 text-xs text-[var(--fg-muted)] self-center"
+                <Input
+                  value={docSizeLabel}
+                  onChange={(e) => setDocSizeLabel(e.target.value)}
+                  placeholder="Size (optional, e.g. 1.2 GB)"
                 />
-              )}
-
-              <Input
-                value={docSizeLabel}
-                onChange={(e) => setDocSizeLabel(e.target.value)}
-                placeholder="Size (optional, e.g. 1.2 GB)"
+              </div>
+            ) : (
+              <FileInput
+                required
+                maxSizeMb={25}
+                onFilesChange={(files) => setDocFile(files[0] ?? null)}
               />
-            </div>
+            )}
 
             <Input
               value={docNotes}

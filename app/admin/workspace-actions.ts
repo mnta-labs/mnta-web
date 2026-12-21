@@ -633,10 +633,14 @@ export async function deleteProjectDocumentAction(
 export async function getR2UploadUrlAction(
   projectId: string,
   fileName: string,
+  fileSizeBytes?: number,
 ): Promise<{ ok: boolean; uploadUrl?: string; objectKey?: string; message?: string }> {
   await requireWorkspaceUser();
   if (!isR2Configured()) {
     return { ok: false, message: "Cloudflare R2 is not configured." };
+  }
+  if (typeof fileSizeBytes === "number" && fileSizeBytes > 25 * 1024 * 1024) {
+    return { ok: false, message: "File must be 25 MB or smaller." };
   }
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "-");
   const objectKey = `projects/${projectId}/${Date.now()}-${safeName}`;

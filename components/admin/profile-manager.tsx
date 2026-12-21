@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { KeyRound, RefreshCw, Save, UserCircle } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -138,11 +139,10 @@ export function ProfileManager({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium">Profile Photo (max 5 MB)</label>
-            <input
+            <FileInput
               name="photo"
-              type="file"
               accept="image/jpeg,image/png,image/webp,image/avif"
-              className="text-xs text-[var(--fg-muted)]"
+              maxSizeMb={5}
             />
             <p className="font-mono text-[10px] text-[var(--fg-muted)]">
               Role: <span className="uppercase text-[var(--fg)]">{role}</span> · {email}

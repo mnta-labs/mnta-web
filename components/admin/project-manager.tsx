@@ -11,6 +11,7 @@ import {
   upsertProjectAction,
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getPublicStorageUrl, slugify } from "@/lib/utils";
@@ -286,11 +287,11 @@ export function ProjectManager({ initialProjects, teamMembers }: ProjectManagerP
             <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
               <div>
                 <label className="block text-xs font-medium">Thumbnail (16:10 ratio, max 8 MB)</label>
-                <input
+                <FileInput
                   name="thumbnail"
-                  type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
-                  className="mt-1.5 block w-full text-xs file:mr-3 file:rounded-[2px] file:border file:border-[var(--border)] file:bg-transparent file:px-3 file:py-1.5 file:text-xs"
+                  maxSizeMb={8}
+                  className="mt-1.5"
                 />
               </div>
               <label className="flex items-center gap-2 text-xs">
@@ -351,12 +352,12 @@ export function ProjectManager({ initialProjects, teamMembers }: ProjectManagerP
                 <input type="hidden" name="project_slug" value={editing.slug} />
                 <div>
                   <label className="block text-[11px] text-[var(--fg-muted)]">Add Gallery Image</label>
-                  <input
+                  <FileInput
                     name="file"
-                    type="file"
                     required
                     accept="image/jpeg,image/png,image/webp,image/avif"
-                    className="mt-1 block text-xs"
+                    maxSizeMb={8}
+                    className="mt-1"
                   />
                 </div>
                 <Input name="caption" placeholder="Optional caption" className="w-56" />

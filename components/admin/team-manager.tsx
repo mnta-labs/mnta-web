@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { deleteTeamMemberAction, upsertTeamMemberAction } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getPublicStorageUrl, slugify } from "@/lib/utils";
@@ -172,11 +173,11 @@ export function TeamManager({ initialMembers }: TeamManagerProps) {
           <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
             <div>
               <label className="block text-xs font-medium">Portrait (4:5 ratio, max 5 MB)</label>
-              <input
+              <FileInput
                 name="photo"
-                type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
-                className="mt-1.5 block w-full text-xs file:mr-3 file:rounded-[2px] file:border file:border-[var(--border)] file:bg-transparent file:px-3 file:py-1.5 file:text-xs"
+                maxSizeMb={5}
+                className="mt-1.5"
               />
             </div>
             <label className="flex items-center gap-2 text-xs">

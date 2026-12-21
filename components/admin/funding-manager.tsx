@@ -17,6 +17,7 @@ import {
   upsertFundingUpdateAction,
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatFileSize, formatIdr } from "@/lib/utils";
@@ -184,7 +185,7 @@ export function FundingManager({
 
           <div>
             <label className="block text-xs font-medium">Hero Photo (optional, 2400 × 1350)</label>
-            <Input name="hero_image" type="file" accept="image/*" className="mt-1" />
+            <FileInput name="hero_image" accept="image/*" maxSizeMb={10} className="mt-1" />
             {program?.hero_image_path && (
               <label className="mt-1.5 flex items-center gap-2 text-xs text-[var(--fg-muted)]">
                 <input type="checkbox" name="clear_hero_image" />
@@ -683,7 +684,7 @@ export function FundingManager({
               </div>
               <div>
                 <label className="block text-xs font-medium">Add Photos (optional)</label>
-                <Input name="photos" type="file" accept="image/*" multiple className="mt-1" />
+                <FileInput name="photos" accept="image/*" multiple maxSizeMb={10} className="mt-1" />
               </div>
               <div className="flex items-end justify-between">
                 <label className="flex items-center gap-1.5 text-xs">
@@ -795,11 +796,11 @@ export function FundingManager({
               </div>
               <div>
                 <label className="block text-xs font-medium">PDF File (max 20 MB)</label>
-                <Input
+                <FileInput
                   name="file"
-                  type="file"
                   accept="application/pdf"
                   required={!editingDoc}
+                  maxSizeMb={20}
                   className="mt-1"
                 />
               </div>
