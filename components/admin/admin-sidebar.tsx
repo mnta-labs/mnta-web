@@ -17,6 +17,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  UserCircle,
   Users,
   X,
   ExternalLink,
@@ -58,6 +59,12 @@ const WORKSPACE_NAV: NavItem[] = [
     icon: FolderKanban,
     roles: ["admin", "pm", "member"],
     exact: true,
+  },
+  {
+    href: "/admin/profile",
+    label: "My Profile",
+    icon: UserCircle,
+    roles: ["admin", "pm", "member"],
   },
   {
     href: "/admin",

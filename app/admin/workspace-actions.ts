@@ -110,12 +110,23 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
     targetUserId = created.user.id;
   }
 
+  let initialAvatarPath: string | null = null;
+  if (parsed.data.team_member_id) {
+    const { data: tm } = await serviceClient
+      .from("team_members")
+      .select("photo_path")
+      .eq("id", parsed.data.team_member_id)
+      .maybeSingle();
+    initialAvatarPath = tm?.photo_path ?? null;
+  }
+
   const { error: wsErr } = await serviceClient.from("workspace_users").upsert({
     user_id: targetUserId,
     email: parsed.data.email,
     full_name: parsed.data.full_name,
     role: parsed.data.role,
     team_member_id: parsed.data.team_member_id ?? null,
+    avatar_path: initialAvatarPath,
     must_change_password: true,
     is_active: true,
   });
@@ -374,4 +385,109 @@ export async function linkFundingProgramToProjectAction(
   revalidatePath(`/admin/workspace/${projectSlug}`);
   revalidatePath("/admin/workspace");
   return { ok: true, message: "Funding program link updated." };
+}
+
+// -----------------------------------------------------------------------------
+// SELF-SERVICE PROFILE (ALL WORKSPACE ROLES)
+// -----------------------------------------------------------------------------
+export async function updateMyProfileAction(formData: FormData): Promise<ActionResult> {
+  const session = await requireWorkspaceUser();
+  const supabase = await createServerSupabaseClient();
+
+  const fullName = String(formData.get("full_name") ?? "").trim();
+  if (fullName.length < 2 || fullName.length > 120) {
+    return { ok: false, message: "Full name must be between 2 and 120 characters." };
+  }
+
+  let avatarPath = String(formData.get("existing_avatar_path") ?? "").trim() || null;
+  const photoFile = formData.get("photo");
+
+  if (photoFile instanceof File && photoFile.size > 0) {
+    if (photoFile.size > 5 * 1024 * 1024) {
+      return { ok: false, message: "Photo must be 5 MB or smaller." };
+    }
+    const ext = photoFile.name.split(".").pop()?.toLowerCase() || "jpg";
+    const fileName = `avatars/${session.user.id}-${Date.now()}.${ext}`;
+    const { error: uploadErr } = await supabase.storage
+      .from("team-photos")
+      .upload(fileName, photoFile, { contentType: photoFile.type, upsert: false });
+
+    if (uploadErr) {
+      return { ok: false, message: `Photo upload failed: ${uploadErr.message}` };
+    }
+    avatarPath = fileName;
+  }
+
+  const { error: rpcErr } = await supabase.rpc("update_my_workspace_profile", {
+    p_full_name: fullName,
+    p_avatar_path: avatarPath,
+  });
+
+  if (rpcErr) {
+    return { ok: false, message: rpcErr.message };
+  }
+
+  // Optionally sync linked team_members profile if requested
+  const syncToTeam = formData.get("sync_to_team") === "on";
+  if (syncToTeam && session.teamMemberId) {
+    try {
+      const serviceClient = createServiceSupabaseClient();
+      const bio = String(formData.get("bio") ?? "").trim() || null;
+      const linkedin = String(formData.get("linkedin_url") ?? "").trim() || null;
+      const github = String(formData.get("github_url") ?? "").trim() || null;
+      const instagram = String(formData.get("instagram_url") ?? "").trim() || null;
+
+      await serviceClient
+        .from("team_members")
+        .update({
+          name: fullName,
+          ...(avatarPath ? { photo_path: avatarPath } : {}),
+          bio,
+          linkedin_url: linkedin,
+          github_url: github,
+          instagram_url: instagram,
+        })
+        .eq("id", session.teamMemberId);
+
+      updateTag(CACHE_TAGS.team);
+      revalidatePath("/");
+    } catch {
+      // Ignore if service role key is not configured; workspace profile is still saved
+    }
+  }
+
+  revalidatePath("/admin/profile");
+  revalidatePath("/admin/workspace");
+  return { ok: true, message: "Profile updated." };
+}
+
+export async function syncMyProfileFromTeamAction(): Promise<ActionResult> {
+  const session = await requireWorkspaceUser();
+  if (!session.teamMemberId) {
+    return { ok: false, message: "Your account is not linked to a studio team profile yet." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data: teamMember, error } = await supabase
+    .from("team_members")
+    .select("name, photo_path")
+    .eq("id", session.teamMemberId)
+    .maybeSingle();
+
+  if (error || !teamMember) {
+    return { ok: false, message: "Could not load linked studio team profile." };
+  }
+
+  const { error: rpcErr } = await supabase.rpc("update_my_workspace_profile", {
+    p_full_name: teamMember.name,
+    p_avatar_path: teamMember.photo_path,
+  });
+
+  if (rpcErr) {
+    return { ok: false, message: rpcErr.message };
+  }
+
+  revalidatePath("/admin/profile");
+  revalidatePath("/admin/workspace");
+  return { ok: true, message: `Synced name and photo from ${teamMember.name}.` };
 }

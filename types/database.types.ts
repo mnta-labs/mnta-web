@@ -483,6 +483,7 @@ export type Database = {
       };
       workspace_users: {
         Row: {
+          avatar_path: string | null;
           created_at: string;
           email: string;
           full_name: string;
@@ -493,6 +494,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          avatar_path?: string | null;
           created_at?: string;
           email: string;
           full_name?: string;
@@ -503,6 +505,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          avatar_path?: string | null;
           created_at?: string;
           email?: string;
           full_name?: string;
@@ -668,6 +671,10 @@ export type Database = {
       is_workspace_member: {
         Args: never;
         Returns: boolean;
+      };
+      update_my_workspace_profile: {
+        Args: { p_avatar_path?: string | null; p_full_name: string };
+        Returns: undefined;
       };
     };
     Enums: {
