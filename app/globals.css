@@ -83,3 +83,30 @@ body {
     animation: none;
   }
 }
+
+@keyframes mnta-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.mnta-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mnta-marquee 32s linear infinite;
+}
+
+.mnta-marquee-wrap:hover .mnta-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mnta-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: auto;
+  }
+}

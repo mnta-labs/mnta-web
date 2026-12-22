@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
@@ -456,6 +457,80 @@ export async function updateSiteSettingAction(
   revalidatePublic(["/admin/pengaturan"]);
   await auditCms("settings.updated", "site_settings", key, `Updated site settings "${key}"`);
   return { ok: true, message: `${key} settings saved.` };
+}
+
+const partnerItemSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  name: z.string().trim().min(1, "Partner name is required.").max(120),
+  logo_url: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !v || v.startsWith("/") || /^https?:\/\//i.test(v),
+      "Logo URL must start with /, http://, or https://",
+    )
+    .nullable(),
+});
+
+export async function upsertPartnersAction(
+  partners: Array<{ id: string; name: string; logo_url: string | null }>,
+): Promise<ActionResult> {
+  await requireAdmin();
+  const parsed = z.array(partnerItemSchema).max(40).safeParse(partners);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid partners list." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from("site_settings")
+    .upsert({ key: "partners", value: parsed.data }, { onConflict: "key" });
+
+  if (error) return { ok: false, message: error.message };
+
+  revalidatePublic(["/", "/admin/pengaturan"]);
+  await auditCms(
+    "settings.partners_updated",
+    "site_settings",
+    "partners",
+    `Updated partners list (${parsed.data.length} items)`,
+  );
+  return { ok: true, message: "Partners list saved." };
+}
+
+export async function uploadPartnerLogoAction(
+  formData: FormData,
+): Promise<{ ok: boolean; url?: string; message: string }> {
+  await requireAdmin();
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) {
+    return { ok: false, message: "Select a logo file first." };
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    return { ok: false, message: "Logo file must be 2MB or smaller." };
+  }
+
+  const extByMime: Record<string, string> = {
+    ...IMAGE_EXT_BY_MIME,
+    "image/svg+xml": "svg",
+  };
+  const ext = extByMime[file.type];
+  if (!ext) {
+    return { ok: false, message: "Allowed formats: PNG, JPG, WebP, AVIF, or SVG." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const path = `partners/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error: uploadError } = await supabase.storage
+    .from("site-media")
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (uploadError) {
+    return { ok: false, message: uploadError.message };
+  }
+
+  const { data } = supabase.storage.from("site-media").getPublicUrl(path);
+  return { ok: true, url: data.publicUrl, message: "Logo uploaded." };
 }
 
 // -----------------------------------------------------------------------------

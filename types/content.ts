@@ -68,12 +68,19 @@ export interface SiteImagesSettings {
   footer_band_alt: string;
 }
 
+export interface PartnerItem {
+  id: string;
+  name: string;
+  logo_url: string | null;
+}
+
 export interface SiteSettingsBundle {
   hero: HeroSettings;
   about: AboutSettings;
   contact: ContactSettings;
   social: SocialSettings;
   images: SiteImagesSettings;
+  partners: PartnerItem[];
 }
 
 export type FundingProgramRow = Database["public"]["Tables"]["funding_programs"]["Row"];

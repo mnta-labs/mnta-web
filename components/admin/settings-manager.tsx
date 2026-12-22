@@ -2,11 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { updateSiteSettingAction } from "@/app/admin/actions";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import {
+  updateSiteSettingAction,
+  uploadPartnerLogoAction,
+  upsertPartnersAction,
+} from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type { SiteSettingsBundle } from "@/types/content";
+import type { PartnerItem, SiteSettingsBundle } from "@/types/content";
 
 export function SettingsManager({ initialSettings }: { initialSettings: SiteSettingsBundle }) {
   const router = useRouter();
@@ -15,6 +21,10 @@ export function SettingsManager({ initialSettings }: { initialSettings: SiteSett
   const [aboutText, setAboutText] = useState(initialSettings.about.paragraphs.join("\n\n"));
   const [contact, setContact] = useState(initialSettings.contact);
   const [social, setSocial] = useState(initialSettings.social);
+  const [partners, setPartners] = useState<PartnerItem[]>(initialSettings.partners ?? []);
+  const [newPartnerName, setNewPartnerName] = useState("");
+  const [newPartnerLogoUrl, setNewPartnerLogoUrl] = useState("");
+  const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -167,6 +177,188 @@ export function SettingsManager({ initialSettings }: { initialSettings: SiteSett
         <Button size="sm" disabled={isPending} onClick={() => save("social", social)}>
           Save Social Channels
         </Button>
+      </section>
+
+      <section className="space-y-4 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-medium">Partners &amp; Collaborators (Landing Marquee)</h2>
+            <p className="text-xs text-[var(--fg-muted)]">
+              Add, remove, reorder, or upload logos for companies/institutions shown on the landing page.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            disabled={isPending}
+            onClick={() =>
+              startTransition(async () => {
+                const res = await upsertPartnersAction(partners);
+                setFeedback(res.message);
+                if (res.ok) router.refresh();
+              })
+            }
+          >
+            Save Partners
+          </Button>
+        </div>
+
+        <div className="space-y-2.5">
+          {partners.map((partner, idx) => (
+            <div
+              key={partner.id}
+              className="grid gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-3 sm:grid-cols-12 sm:items-center"
+            >
+              <div className="flex items-center gap-3 sm:col-span-4">
+                {partner.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={partner.logo_url}
+                    alt={partner.name}
+                    className="h-8 w-10 shrink-0 object-contain"
+                  />
+                ) : (
+                  <span className="flex h-8 w-10 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border)] font-mono text-[10px] text-[var(--fg-muted)]">
+                    No logo
+                  </span>
+                )}
+                <Input
+                  value={partner.name}
+                  onChange={(e) =>
+                    setPartners((prev) =>
+                      prev.map((p) => (p.id === partner.id ? { ...p, name: e.target.value } : p)),
+                    )
+                  }
+                  placeholder="Company / institution name"
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <Input
+                  value={partner.logo_url ?? ""}
+                  onChange={(e) =>
+                    setPartners((prev) =>
+                      prev.map((p) =>
+                        p.id === partner.id ? { ...p, logo_url: e.target.value || null } : p,
+                      ),
+                    )
+                  }
+                  placeholder="/partners/logo.svg or https://..."
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <FileInput
+                  accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"
+                  maxSizeMb={2}
+                  onFilesChange={async (files) => {
+                    const file = files[0];
+                    if (!file) return;
+                    setUploadingLogoId(partner.id);
+                    const fd = new FormData();
+                    fd.set("file", file);
+                    const res = await uploadPartnerLogoAction(fd);
+                    setUploadingLogoId(null);
+                    setFeedback(res.message);
+                    if (res.ok && res.url) {
+                      setPartners((prev) =>
+                        prev.map((p) => (p.id === partner.id ? { ...p, logo_url: res.url! } : p)),
+                      );
+                    }
+                  }}
+                />
+                {uploadingLogoId === partner.id && (
+                  <span className="font-mono text-[10px] text-[var(--fg-muted)]">Uploading...</span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-1 sm:col-span-2">
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() =>
+                    setPartners((prev) => {
+                      const next = [...prev];
+                      const tmp = next[idx - 1]!;
+                      next[idx - 1] = next[idx]!;
+                      next[idx] = tmp;
+                      return next;
+                    })
+                  }
+                  className="rounded-[2px] border border-[var(--border)] p-1.5 text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-30 cursor-pointer"
+                  title="Move up"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === partners.length - 1}
+                  onClick={() =>
+                    setPartners((prev) => {
+                      const next = [...prev];
+                      const tmp = next[idx + 1]!;
+                      next[idx + 1] = next[idx]!;
+                      next[idx] = tmp;
+                      return next;
+                    })
+                  }
+                  className="rounded-[2px] border border-[var(--border)] p-1.5 text-[var(--fg-muted)] hover:text-[var(--fg)] disabled:opacity-30 cursor-pointer"
+                  title="Move down"
+                >
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPartners((prev) => prev.filter((p) => p.id !== partner.id))}
+                  className="rounded-[2px] border border-[var(--border)] p-1.5 text-[var(--fg-muted)] hover:text-red-500 cursor-pointer"
+                  title="Remove partner"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-12 sm:items-center">
+          <Input
+            value={newPartnerName}
+            onChange={(e) => setNewPartnerName(e.target.value)}
+            placeholder="New partner / company name"
+            className="h-8 text-xs sm:col-span-5"
+          />
+          <Input
+            value={newPartnerLogoUrl}
+            onChange={(e) => setNewPartnerLogoUrl(e.target.value)}
+            placeholder="Optional logo URL (/partners/... or https://...)"
+            className="h-8 text-xs sm:col-span-5"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!newPartnerName.trim()}
+            onClick={() => {
+              const cleanName = newPartnerName.trim();
+              if (!cleanName) return;
+              setPartners((prev) => [
+                ...prev,
+                {
+                  id: `partner-${Date.now()}`,
+                  name: cleanName,
+                  logo_url: newPartnerLogoUrl.trim() || null,
+                },
+              ]);
+              setNewPartnerName("");
+              setNewPartnerLogoUrl("");
+            }}
+            className="sm:col-span-2"
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            Add
+          </Button>
+        </div>
       </section>
     </div>
   );

@@ -1,6 +1,7 @@
 import { SiteNavbar } from "@/components/site-navbar";
 import { SiteFooter } from "@/components/site-footer";
 import { HeroSection } from "@/components/hero-section";
+import { PartnersMarquee } from "@/components/partners-marquee";
 import { AboutSection } from "@/components/about-section";
 import { ServicesSection } from "@/components/services-section";
 import { ProjectsSection } from "@/components/projects-section";
@@ -64,6 +65,8 @@ export default async function HomePage() {
           imagePath={settings.images.hero_path}
           imageAlt={settings.images.hero_alt}
         />
+
+        <PartnersMarquee partners={settings.partners} />
 
         <AboutSection
           foundedYear={settings.about.founded_year}

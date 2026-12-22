@@ -7,6 +7,7 @@ import type {
   ContactSettings,
   FundingBundle,
   HeroSettings,
+  PartnerItem,
   ProjectLink,
   ProjectWithDetails,
   ServiceRow,
@@ -74,6 +75,13 @@ const DEFAULT_SETTINGS: SiteSettingsBundle = {
     footer_band_path: null,
     footer_band_alt: "MNTA team in Surabaya",
   },
+  partners: [
+    { id: "kemenbud", name: "Kementerian Kebudayaan", logo_url: "/partners/kemenbud.svg" },
+    { id: "kemenkeu", name: "Kementerian Keuangan", logo_url: "/partners/kemenkeu.svg" },
+    { id: "lpdp", name: "LPDP", logo_url: "/partners/lpdp.png" },
+    { id: "smkn12", name: "SMK Negeri 12 Surabaya", logo_url: null },
+    { id: "infinity-gw", name: "Infinity GameWorks", logo_url: null },
+  ],
 };
 
 function hasSupabaseEnv(): boolean {
@@ -130,6 +138,9 @@ export async function getSiteSettings(): Promise<SiteSettingsBundle> {
         ...DEFAULT_SETTINGS.images,
         ...(map.get("images") as Partial<SiteImagesSettings> | undefined),
       },
+      partners: Array.isArray(map.get("partners"))
+        ? (map.get("partners") as PartnerItem[])
+        : DEFAULT_SETTINGS.partners,
     };
   } catch {
     return DEFAULT_SETTINGS;
