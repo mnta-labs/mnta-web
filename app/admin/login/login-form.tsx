@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { recordLoginEventAction } from "@/app/admin/workspace-actions";
 import {
@@ -20,17 +20,10 @@ interface LoginFormProps {
   initialNotice?: { type: "error" | "ok"; text: string } | null;
 }
 
-interface SolvedPow {
-  challenge: string;
-  issuedAt: number;
-  sig: string;
-  nonce: string;
-}
-
-async function solveSha256Pow(challenge: string, prefix = "000"): Promise<string> {
+async function solveSha256Pow(challenge: string, prefix = "00"): Promise<string> {
   const encoder = new TextEncoder();
   let nonce = 0;
-  while (nonce < 500_000) {
+  while (nonce < 100_000) {
     const candidate = nonce.toString(36);
     const digest = await window.crypto.subtle.digest(
       "SHA-256",
@@ -43,11 +36,8 @@ async function solveSha256Pow(challenge: string, prefix = "000"): Promise<string
       return candidate;
     }
     nonce += 1;
-    if (nonce % 500 === 0) {
-      await new Promise((r) => setTimeout(r, 0));
-    }
   }
-  throw new Error("Could not complete security proof.");
+  throw new Error("Security proof failed.");
 }
 
 export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFormProps) {
@@ -58,37 +48,9 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
   const [rememberDevice, setRememberDevice] = useState(Boolean(trustedEmail));
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [powState, setPowState] = useState<"idle" | "verifying" | "verified">("idle");
-  const [solvedPow, setSolvedPow] = useState<SolvedPow | null>(null);
   const [message, setMessage] = useState<{ type: "error" | "ok"; text: string } | null>(
     initialNotice,
   );
-
-  async function handleHumanCheckToggle() {
-    if (powState === "verifying") return;
-    if (powState === "verified") {
-      setPowState("idle");
-      setSolvedPow(null);
-      return;
-    }
-    setPowState("verifying");
-    setMessage(null);
-    try {
-      const challengeData = await issueLoginChallengeAction();
-      const nonce = await solveSha256Pow(challengeData.challenge, "000");
-      setSolvedPow({
-        challenge: challengeData.challenge,
-        issuedAt: challengeData.issuedAt,
-        sig: challengeData.sig,
-        nonce,
-      });
-      setPowState("verified");
-    } catch {
-      setPowState("idle");
-      setSolvedPow(null);
-      setMessage({ type: "error", text: "Failed to run cryptographic check. Try again." });
-    }
-  }
 
   async function handleForgetDevice() {
     await forgetTrustedDeviceAction();
@@ -100,30 +62,21 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
-
-    if (powState !== "verified" || !solvedPow) {
-      setMessage({
-        type: "error",
-        text: "Please check the human verification box first.",
-      });
-      return;
-    }
-
     setLoading(true);
 
     try {
       const cleanEmail = email.trim();
+
+      // Silent background cryptographic PoW + rate-limit check
+      const challengeData = await issueLoginChallengeAction();
+      const nonce = await solveSha256Pow(challengeData.challenge, "00");
       const preCheck = await verifyPreLoginSecurityAction({
         email: cleanEmail,
-        challenge: solvedPow.challenge,
-        issuedAt: solvedPow.issuedAt,
-        sig: solvedPow.sig,
-        nonce: solvedPow.nonce,
+        challenge: challengeData.challenge,
+        issuedAt: challengeData.issuedAt,
+        sig: challengeData.sig,
+        nonce,
       });
-
-      // Consume the PoW challenge on every attempt
-      setPowState("idle");
-      setSolvedPow(null);
 
       if (!preCheck.ok) {
         setMessage({ type: "error", text: preCheck.message ?? "Security check failed." });
@@ -179,7 +132,14 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
           return;
         }
 
-        await establishSessionSecurityAction({ rememberDevice });
+        const secRes = await establishSessionSecurityAction({ rememberDevice });
+        if (!secRes.ok) {
+          setMessage({
+            type: "error",
+            text: "Failed to establish secure 12h session cookie. Please try again.",
+          });
+          return;
+        }
 
         try {
           await recordLoginEventAction("password");
@@ -300,7 +260,6 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
           </div>
         )}
 
-        {/* Quick Login: Trust this device */}
         <label className="flex items-center gap-2 text-xs text-[var(--fg-muted)] cursor-pointer select-none">
           <input
             type="checkbox"
@@ -310,39 +269,6 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
           />
           <span>Remember this device (Quick Login)</span>
         </label>
-
-        {/* Cryptographic Human Verification (SHA-256 Proof-of-Work) */}
-        <button
-          type="button"
-          onClick={handleHumanCheckToggle}
-          disabled={powState === "verifying"}
-          className={`flex w-full items-center justify-between rounded-[2px] border px-3 py-2.5 text-left text-xs transition-colors cursor-pointer ${
-            powState === "verified"
-              ? "border-emerald-500/50 bg-emerald-500/5"
-              : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--fg-muted)]"
-          }`}
-        >
-          <span className="flex items-center gap-2.5">
-            <span
-              className={`flex h-4 w-4 items-center justify-center rounded-[2px] border ${
-                powState === "verified"
-                  ? "border-emerald-500 bg-emerald-500 text-white"
-                  : "border-[var(--fg-muted)]"
-              }`}
-            >
-              {powState === "verifying" && <Loader2 className="h-3 w-3 animate-spin" />}
-              {powState === "verified" && <Check className="h-3 w-3" />}
-            </span>
-            <span className="font-medium">
-              {powState === "verifying"
-                ? "Verifying browser proof..."
-                : powState === "verified"
-                  ? "Verified human"
-                  : "Verify you are human"}
-            </span>
-          </span>
-          <span className="font-mono text-[10px] text-[var(--fg-muted)]">SHA-256 PoW</span>
-        </button>
 
         {message && (
           <p
@@ -355,16 +281,12 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
           </p>
         )}
 
-        <Button
-          type="submit"
-          disabled={loading || powState === "verifying"}
-          className="w-full"
-        >
+        <Button type="submit" disabled={loading} className="w-full">
           {loading ? "Signing in..." : mode === "password" ? "Sign In" : "Send Magic Link"}
         </Button>
 
         <p className="text-center font-mono text-[10px] text-[var(--fg-muted)]">
-          Auto-logout every 12 hours · HMAC-SHA256 &amp; device-bound
+          Auto-logout every 12 hours · HMAC-SHA256 &amp; background PoW
         </p>
       </form>
     </div>

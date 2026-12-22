@@ -4,7 +4,7 @@ export const TRUSTED_DEVICE_MAX_AGE_SECONDS = 14 * 24 * 60 * 60; // 14 days
 
 export const SESSION_GUARD_COOKIE = "mnta_session_guard";
 export const TRUSTED_DEVICE_COOKIE = "mnta_trusted_device";
-export const POW_DIFFICULTY_PREFIX = "000";
+export const POW_DIFFICULTY_PREFIX = "00";
 export const POW_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 const encoder = new TextEncoder();
