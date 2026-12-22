@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 
 export function CustomCursor() {
+  const pathname = usePathname();
   const prefersReduced = useReducedMotion();
+  const isAdmin = pathname.startsWith("/admin");
   const [label, setLabel] = useState<string | null>(null);
   const [hoveringInteractive, setHoveringInteractive] = useState(false);
   const [hidden, setHidden] = useState(true);
@@ -15,7 +18,7 @@ export function CustomCursor() {
   const y = useSpring(mouseY, { stiffness: 520, damping: 38, mass: 0.4 });
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (prefersReduced || isAdmin) return;
     const finePointer = window.matchMedia("(pointer: fine)").matches;
     if (!finePointer) return;
 
@@ -50,9 +53,9 @@ export function CustomCursor() {
       window.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseleave", onLeave);
     };
-  }, [mouseX, mouseY, prefersReduced]);
+  }, [mouseX, mouseY, prefersReduced, isAdmin]);
 
-  if (prefersReduced || hidden) return null;
+  if (prefersReduced || isAdmin || hidden) return null;
 
   const size = label ? 64 : hoveringInteractive ? 34 : 8;
 

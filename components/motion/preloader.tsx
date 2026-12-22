@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BrandLogo } from "@/components/brand-logo";
 import { DURATIONS, EASINGS } from "@/lib/motion";
@@ -8,11 +9,13 @@ import { DURATIONS, EASINGS } from "@/lib/motion";
 const STORAGE_KEY = "mnta_preloader_seen";
 
 export function Preloader() {
+  const pathname = usePathname();
   const prefersReduced = useReducedMotion();
+  const isAdmin = pathname.startsWith("/admin");
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (prefersReduced) return;
+    if (prefersReduced || isAdmin) return;
     try {
       if (sessionStorage.getItem(STORAGE_KEY)) return;
       sessionStorage.setItem(STORAGE_KEY, "1");
@@ -31,7 +34,9 @@ export function Preloader() {
       cancelAnimationFrame(rafId);
       window.clearTimeout(timer);
     };
-  }, [prefersReduced]);
+  }, [prefersReduced, isAdmin]);
+
+  if (isAdmin) return null;
 
   return (
     <AnimatePresence>

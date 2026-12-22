@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Preloader } from "@/components/motion/preloader";
@@ -57,9 +58,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <ThemeProvider>
-          <Preloader />
-          <SmoothScroll />
-          <CustomCursor />
+          <Suspense fallback={null}>
+            <Preloader />
+            <SmoothScroll />
+            <CustomCursor />
+          </Suspense>
           {children}
         </ThemeProvider>
       </body>
