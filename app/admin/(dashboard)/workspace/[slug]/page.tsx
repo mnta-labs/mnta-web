@@ -37,6 +37,11 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
     { data: projectMessages },
     { data: whiteboard },
     { data: sprints },
+    { data: releases },
+    { data: issueLinks },
+    { data: worklogs },
+    { data: issueHistory },
+    { data: issueAttachments },
   ] =
     await Promise.all([
       supabase
@@ -66,6 +71,32 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
         .select("*")
         .eq("project_id", project.id)
         .order("start_date", { ascending: false }),
+      supabase
+        .from("project_releases")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("issue_links")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("issue_worklogs")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("logged_date", { ascending: false }),
+      supabase
+        .from("issue_history")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false })
+        .limit(200),
+      supabase
+        .from("issue_attachments")
+        .select("*")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false }),
     ]);
 
   const issueIds = (issues ?? []).map((i) => i.id);
@@ -132,6 +163,11 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
       initialMessages={projectMessages ?? []}
       initialWhiteboard={Array.isArray(whiteboard?.snapshot_data) ? whiteboard.snapshot_data : []}
       initialSprints={sprints ?? []}
+      initialReleases={releases ?? []}
+      initialIssueLinks={issueLinks ?? []}
+      initialWorklogs={worklogs ?? []}
+      initialHistory={issueHistory ?? []}
+      initialAttachments={issueAttachments ?? []}
       r2Enabled={isR2Configured()}
     />
   );

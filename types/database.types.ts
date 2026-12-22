@@ -146,6 +146,7 @@ export type Database = {
       };
       projects: {
         Row: {
+          board_config: Json;
           category: Database["public"]["Enums"]["project_category"];
           created_at: string;
           description: string;
@@ -164,6 +165,7 @@ export type Database = {
           year: number;
         };
         Insert: {
+          board_config?: Json;
           category: Database["public"]["Enums"]["project_category"];
           created_at?: string;
           description?: string;
@@ -182,6 +184,7 @@ export type Database = {
           year: number;
         };
         Update: {
+          board_config?: Json;
           category?: Database["public"]["Enums"]["project_category"];
           created_at?: string;
           description?: string;
@@ -873,13 +876,16 @@ export type Database = {
           deliverable_id: string | null;
           description: string;
           due_date: string | null;
+          estimate_minutes: number;
           github_issue_url: string | null;
           id: string;
           issue_type: string;
           labels: string[];
           milestone_id: string | null;
+          parent_id: string | null;
           priority: Database["public"]["Enums"]["issue_priority"];
           project_id: string;
+          release_id: string | null;
           reporter_id: string | null;
           sequence_id: number;
           severity: string | null;
@@ -897,13 +903,16 @@ export type Database = {
           deliverable_id?: string | null;
           description?: string;
           due_date?: string | null;
+          estimate_minutes?: number;
           github_issue_url?: string | null;
           id?: string;
           issue_type?: string;
           labels?: string[];
           milestone_id?: string | null;
+          parent_id?: string | null;
           priority?: Database["public"]["Enums"]["issue_priority"];
           project_id: string;
+          release_id?: string | null;
           reporter_id?: string | null;
           sequence_id?: number;
           severity?: string | null;
@@ -921,13 +930,16 @@ export type Database = {
           deliverable_id?: string | null;
           description?: string;
           due_date?: string | null;
+          estimate_minutes?: number;
           github_issue_url?: string | null;
           id?: string;
           issue_type?: string;
           labels?: string[];
           milestone_id?: string | null;
+          parent_id?: string | null;
           priority?: Database["public"]["Enums"]["issue_priority"];
           project_id?: string;
+          release_id?: string | null;
           reporter_id?: string | null;
           sequence_id?: number;
           severity?: string | null;
@@ -937,6 +949,174 @@ export type Database = {
           story_points?: number;
           title?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      project_releases: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          description: string;
+          id: string;
+          name: string;
+          project_id: string;
+          release_date: string | null;
+          status: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          id?: string;
+          name: string;
+          project_id: string;
+          release_date?: string | null;
+          status?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          description?: string;
+          id?: string;
+          name?: string;
+          project_id?: string;
+          release_date?: string | null;
+          status?: string;
+        };
+        Relationships: [];
+      };
+      issue_links: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          link_type: string;
+          project_id: string;
+          source_issue_id: string;
+          target_issue_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          link_type: string;
+          project_id: string;
+          source_issue_id: string;
+          target_issue_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          link_type?: string;
+          project_id?: string;
+          source_issue_id?: string;
+          target_issue_id?: string;
+        };
+        Relationships: [];
+      };
+      issue_worklogs: {
+        Row: {
+          created_at: string;
+          id: string;
+          issue_id: string;
+          logged_date: string;
+          minutes_spent: number;
+          note: string;
+          project_id: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          issue_id: string;
+          logged_date?: string;
+          minutes_spent: number;
+          note?: string;
+          project_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          issue_id?: string;
+          logged_date?: string;
+          minutes_spent?: number;
+          note?: string;
+          project_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      issue_history: {
+        Row: {
+          actor_id: string | null;
+          actor_name: string;
+          created_at: string;
+          field_name: string;
+          id: string;
+          issue_id: string;
+          new_value: string | null;
+          old_value: string | null;
+          project_id: string;
+        };
+        Insert: {
+          actor_id?: string | null;
+          actor_name?: string;
+          created_at?: string;
+          field_name: string;
+          id?: string;
+          issue_id: string;
+          new_value?: string | null;
+          old_value?: string | null;
+          project_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          actor_name?: string;
+          created_at?: string;
+          field_name?: string;
+          id?: string;
+          issue_id?: string;
+          new_value?: string | null;
+          old_value?: string | null;
+          project_id?: string;
+        };
+        Relationships: [];
+      };
+      issue_attachments: {
+        Row: {
+          created_at: string;
+          file_name: string;
+          file_size_bytes: number;
+          id: string;
+          issue_id: string;
+          mime_type: string | null;
+          project_id: string;
+          storage_path: string;
+          uploaded_by: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          file_name: string;
+          file_size_bytes?: number;
+          id?: string;
+          issue_id: string;
+          mime_type?: string | null;
+          project_id: string;
+          storage_path: string;
+          uploaded_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          file_name?: string;
+          file_size_bytes?: number;
+          id?: string;
+          issue_id?: string;
+          mime_type?: string | null;
+          project_id?: string;
+          storage_path?: string;
+          uploaded_by?: string | null;
         };
         Relationships: [];
       };

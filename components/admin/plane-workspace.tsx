@@ -22,20 +22,25 @@ import {
   MessagesSquare,
   Milestone,
   Newspaper,
+  Package,
   PenTool,
   Plus,
   Rocket,
   Send,
   Table2,
   Trash2,
+  TrendingDown,
   Upload,
   X,
   XCircle,
 } from "lucide-react";
+import { IssueJiraPanels } from "@/components/admin/workspace/issue-jira-panels";
 import { ProjectCalendarView } from "@/components/admin/workspace/project-calendar-view";
 import { ProjectGanttView } from "@/components/admin/workspace/project-gantt-view";
 import { ProjectGithubView } from "@/components/admin/workspace/project-github-view";
 import { ProjectOverviewView } from "@/components/admin/workspace/project-overview-view";
+import { ProjectReleasesView } from "@/components/admin/workspace/project-releases-view";
+import { ProjectReportsView } from "@/components/admin/workspace/project-reports-view";
 import { ProjectScrumView } from "@/components/admin/workspace/project-scrum-view";
 import { ProjectTableView } from "@/components/admin/workspace/project-table-view";
 import { ProjectWhiteboardView } from "@/components/admin/workspace/project-whiteboard-view";
@@ -44,6 +49,10 @@ import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import {
+  bulkUpdateIssuesAction,
+  updateProjectBoardConfigAction,
+} from "@/app/admin/jira-actions";
 import {
   addIssueCommentAction,
   createProjectDocumentAction,
@@ -70,13 +79,19 @@ import type {
   FundingProgramRow,
   FundingUpdateRow,
   IncidentSeverity,
+  IssueAttachmentRow,
   IssueCommentRow,
+  IssueHistoryRow,
+  IssueLinkRow,
   IssuePriority,
   IssueState,
   IssueType,
+  IssueWorklogRow,
+  ProjectBoardConfig,
   ProjectDocumentRow,
   ProjectIssueRow,
   ProjectMessageRow,
+  ProjectReleaseRow,
   ProjectRow,
   ProjectSprintRow,
   WorkspaceRole,
@@ -99,6 +114,11 @@ interface PlaneWorkspaceProps {
   initialMessages: ProjectMessageRow[];
   initialWhiteboard: unknown[];
   initialSprints: ProjectSprintRow[];
+  initialReleases: ProjectReleaseRow[];
+  initialIssueLinks: IssueLinkRow[];
+  initialWorklogs: IssueWorklogRow[];
+  initialHistory: IssueHistoryRow[];
+  initialAttachments: IssueAttachmentRow[];
   r2Enabled: boolean;
 }
 
@@ -108,6 +128,8 @@ type WorkspaceTab =
   | "list"
   | "table"
   | "scrum"
+  | "reports"
+  | "releases"
   | "calendar"
   | "gantt"
   | "whiteboard"
@@ -178,19 +200,30 @@ export function PlaneWorkspace({
   initialMessages,
   initialWhiteboard,
   initialSprints,
+  initialReleases,
+  initialIssueLinks,
+  initialWorklogs,
+  initialHistory,
+  initialAttachments,
   r2Enabled,
 }: PlaneWorkspaceProps) {
+  const boardConfig = (project.board_config ?? {}) as ProjectBoardConfig;
   const [tab, setTab] = useState<WorkspaceTab>("board");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Filters
+  // Filters, Swimlanes & Bulk Selection
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<IssueState | "all">("all");
   const [priorityFilter, setPriorityFilter] = useState<IssuePriority | "all">("all");
   const [typeFilter, setTypeFilter] = useState<IssueType | "all">("all");
   const [sprintFilter, setSprintFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [swimlaneMode, setSwimlaneMode] = useState<"none" | "priority">("none");
+  const [selectedIssueIds, setSelectedIssueIds] = useState<string[]>([]);
+  const [bulkState, setBulkState] = useState<IssueState | "">("");
+  const [bulkSprintId, setBulkSprintId] = useState<string>("");
+  const [bulkReleaseId, setBulkReleaseId] = useState<string>("");
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverState, setDragOverState] = useState<IssueState | null>(null);
   const [optimisticStates, setOptimisticStates] = useState<Record<string, IssueState>>({});
@@ -205,6 +238,9 @@ export function PlaneWorkspace({
   const [formIssueType, setFormIssueType] = useState<IssueType>("task");
   const [formSeverity, setFormSeverity] = useState<IncidentSeverity>("sev2");
   const [formStoryPoints, setFormStoryPoints] = useState<number>(0);
+  const [formEstimateMinutes, setFormEstimateMinutes] = useState<number>(0);
+  const [formParentId, setFormParentId] = useState<string>("");
+  const [formReleaseId, setFormReleaseId] = useState<string>("");
   const [formSprintId, setFormSprintId] = useState<string>("");
   const [formGithubUrl, setFormGithubUrl] = useState<string>("");
   const [formAssignees, setFormAssignees] = useState<string[]>([]);
@@ -354,6 +390,7 @@ function openNewIssueModal(
   defaultState: IssueState = "todo",
   defaultType: IssueType = "task",
   defaultSprintId: string | null = null,
+  defaultParentId: string | null = null,
 ) {
   setEditingIssue(null);
   setFormTitle("");
@@ -363,6 +400,9 @@ function openNewIssueModal(
   setFormIssueType(defaultType);
   setFormSeverity("sev2");
   setFormStoryPoints(0);
+  setFormEstimateMinutes(0);
+  setFormParentId(defaultParentId ?? "");
+  setFormReleaseId("");
   setFormSprintId(defaultSprintId ?? "");
   setFormGithubUrl("");
   setFormAssignees([]);
@@ -383,6 +423,9 @@ function openEditIssueModal(issue: ProjectIssueRow) {
   setFormIssueType((issue.issue_type as IssueType) || "task");
   setFormSeverity((issue.severity as IncidentSeverity) || "sev2");
   setFormStoryPoints(issue.story_points ?? 0);
+  setFormEstimateMinutes(issue.estimate_minutes ?? 0);
+  setFormParentId(issue.parent_id ?? "");
+  setFormReleaseId(issue.release_id ?? "");
   setFormSprintId(issue.sprint_id ?? "");
   setFormGithubUrl(issue.github_issue_url ?? "");
   setFormAssignees(
@@ -420,6 +463,9 @@ function handleSaveIssue(e: React.FormEvent) {
       issue_type: formIssueType,
       severity: formIssueType === "incident" ? formSeverity : null,
       story_points: formStoryPoints,
+      estimate_minutes: formEstimateMinutes,
+      parent_id: formParentId || null,
+      release_id: formReleaseId || null,
       sprint_id: formSprintId || null,
       github_issue_url: formGithubUrl || null,
       assignee_ids: formAssignees,
@@ -464,6 +510,53 @@ function handleAddComment(e: React.FormEvent) {
     } else {
       setFeedback({ ok: false, text: res.message });
     }
+  });
+}
+
+function handleBulkApply() {
+  if (selectedIssueIds.length === 0) return;
+  startTransition(async () => {
+    const res = await bulkUpdateIssuesAction({
+      projectId: project.id,
+      projectSlug: project.slug,
+      issueIds: selectedIssueIds,
+      state: bulkState || undefined,
+      sprintId: bulkSprintId === "__none__" ? null : bulkSprintId || undefined,
+      releaseId: bulkReleaseId === "__none__" ? null : bulkReleaseId || undefined,
+    });
+    setFeedback({ ok: res.ok, text: res.message });
+    if (res.ok) {
+      setSelectedIssueIds([]);
+      setBulkState("");
+      setBulkSprintId("");
+      setBulkReleaseId("");
+    }
+  });
+}
+
+function handleSaveCurrentFilter() {
+  const filterName = window.prompt("Name for this saved filter:");
+  if (!filterName?.trim()) return;
+  const nextFilters = [
+    ...(boardConfig.savedFilters ?? []),
+    {
+      id: `${Date.now()}`,
+      name: filterName.trim(),
+      query: search || undefined,
+      state: stateFilter !== "all" ? stateFilter : undefined,
+      issueType: typeFilter !== "all" ? typeFilter : undefined,
+      priority: priorityFilter !== "all" ? priorityFilter : undefined,
+      assigneeId: assigneeFilter !== "all" ? assigneeFilter : undefined,
+      sprintId: sprintFilter !== "all" ? sprintFilter : undefined,
+    },
+  ];
+  startTransition(async () => {
+    const res = await updateProjectBoardConfigAction({
+      projectId: project.id,
+      projectSlug: project.slug,
+      config: { ...boardConfig, savedFilters: nextFilters },
+    });
+    setFeedback({ ok: res.ok, text: res.ok ? `Saved filter "${filterName.trim()}".` : res.message });
   });
 }
 
@@ -654,6 +747,8 @@ return (
           { id: "list" as const, label: "List", icon: List },
           { id: "table" as const, label: "Table", icon: Table2 },
           { id: "scrum" as const, label: `Scrum (${initialSprints.length})`, icon: Rocket },
+          { id: "reports" as const, label: "Reports", icon: TrendingDown },
+          { id: "releases" as const, label: `Releases (${initialReleases.length})`, icon: Package },
           { id: "calendar" as const, label: "Calendar", icon: Calendar },
           { id: "gantt" as const, label: "Gantt", icon: GanttChart },
           { id: "whiteboard" as const, label: "Whiteboard", icon: PenTool },
@@ -755,12 +850,58 @@ return (
             className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
           >
             <option value="all">All Assignees</option>
-            {workspaceUsers.map((u) => (
+              {workspaceUsers.map((u) => (
               <option key={u.user_id} value={u.user_id}>
                 {u.full_name || u.email}
               </option>
             ))}
           </select>
+          {tab === "board" && (
+            <button
+              type="button"
+              onClick={() => setSwimlaneMode((m) => (m === "none" ? "priority" : "none"))}
+              className={cn(
+                "h-8 rounded-[2px] border px-2.5 text-xs cursor-pointer",
+                swimlaneMode === "priority"
+                  ? "border-[var(--brand-mark)] bg-[var(--brand-mark)]/10 text-[var(--fg)]"
+                  : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)]",
+              )}
+            >
+              Swimlanes: {swimlaneMode === "priority" ? "Priority" : "Off"}
+            </button>
+          )}
+          {(boardConfig.savedFilters ?? []).length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                const sf = (boardConfig.savedFilters ?? []).find((f) => f.id === e.target.value);
+                if (!sf) return;
+                setSearch(sf.query ?? "");
+                setStateFilter((sf.state as IssueState) || "all");
+                setTypeFilter((sf.issueType as IssueType) || "all");
+                setPriorityFilter((sf.priority as IssuePriority) || "all");
+                setAssigneeFilter(sf.assigneeId || "all");
+                setSprintFilter(sf.sprintId || "all");
+              }}
+              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+            >
+              <option value="">Saved Filters</option>
+              {(boardConfig.savedFilters ?? []).map((sf) => (
+                <option key={sf.id} value={sf.id}>
+                  {sf.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {isPmOrAdmin && (
+            <button
+              type="button"
+              onClick={handleSaveCurrentFilter}
+              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+            >
+              Save Filter
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -816,10 +957,24 @@ return (
               <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
                 <div className="flex items-center gap-2">
                   <ColIcon className="h-3.5 w-3.5 text-[var(--fg-muted)]" />
-                  <span className="text-xs font-semibold">{col.label}</span>
-                  <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-                    {colIssues.length}
+                  <span className="text-xs font-semibold">
+                    {boardConfig.columnLabels?.[col.id] || col.label}
                   </span>
+                  {(() => {
+                    const wipLimit = boardConfig.wipLimits?.[col.id] ?? 0;
+                    const overWip = wipLimit > 0 && colIssues.length > wipLimit;
+                    return (
+                      <span
+                        className={cn(
+                          "font-mono text-[11px]",
+                          overWip ? "font-semibold text-red-500" : "text-[var(--fg-muted)]",
+                        )}
+                        title={wipLimit > 0 ? `WIP Limit: ${wipLimit}` : undefined}
+                      >
+                        {wipLimit > 0 ? `${colIssues.length}/${wipLimit}` : colIssues.length}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <button
                   type="button"
@@ -832,7 +987,22 @@ return (
               </div>
 
               <div className="flex-1 space-y-2.5 p-2.5">
-                {colIssues.map((issue) => {
+                {(swimlaneMode === "priority"
+                  ? [...colIssues].sort((a, b) => {
+                      const order: Record<IssuePriority, number> = {
+                        urgent: 0,
+                        high: 1,
+                        medium: 2,
+                        low: 3,
+                        none: 4,
+                      };
+                      return order[a.priority] - order[b.priority];
+                    })
+                  : colIssues
+                ).map((issue, idx, arr) => {
+                  const showSwimlaneHeader =
+                    swimlaneMode === "priority" &&
+                    (idx === 0 || arr[idx - 1]?.priority !== issue.priority);
                   const assigneeIds =
                     issue.assignee_ids && issue.assignee_ids.length > 0
                       ? issue.assignee_ids
@@ -846,9 +1016,14 @@ return (
                   const commentCount = initialComments.filter((c) => c.issue_id === issue.id).length;
 
                   return (
-                    <div
-                      key={issue.id}
-                      draggable
+                    <div key={issue.id} className="space-y-1.5">
+                      {showSwimlaneHeader && (
+                        <div className="pt-1 font-mono text-[10px] uppercase tracking-widest text-[var(--fg-muted)]">
+                          ── {issue.priority}
+                        </div>
+                      )}
+                      <div
+                        draggable
                       onDragStart={(e) => {
                         setDraggedIssueId(issue.id);
                         e.dataTransfer.setData("text/plain", issue.id);
@@ -955,6 +1130,7 @@ return (
                         </div>
                       </div>
                     </div>
+                    </div>
                   );
                 })}
               </div>
@@ -967,7 +1143,7 @@ return (
     {/* TAB 2: LIST VIEW */}
     {tab === "list" && (
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <select
             value={stateFilter}
             onChange={(e) => setStateFilter(e.target.value as IssueState | "all")}
@@ -980,6 +1156,62 @@ return (
               </option>
             ))}
           </select>
+
+          {selectedIssueIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-[2px] border border-[var(--brand-mark)]/50 bg-[var(--surface)] px-3 py-1.5 text-xs">
+              <span className="font-mono text-[11px] font-medium">
+                {selectedIssueIds.length} selected
+              </span>
+              <select
+                value={bulkState}
+                onChange={(e) => setBulkState(e.target.value as IssueState | "")}
+                className="h-7 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-xs"
+              >
+                <option value="">State...</option>
+                {ISSUE_STATES.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={bulkSprintId}
+                onChange={(e) => setBulkSprintId(e.target.value)}
+                className="h-7 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-xs"
+              >
+                <option value="">Sprint...</option>
+                <option value="__none__">No Sprint</option>
+                {initialSprints.map((sp) => (
+                  <option key={sp.id} value={sp.id}>
+                    {sp.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={bulkReleaseId}
+                onChange={(e) => setBulkReleaseId(e.target.value)}
+                className="h-7 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1.5 text-xs"
+              >
+                <option value="">Release...</option>
+                <option value="__none__">No Release</option>
+                {initialReleases.map((rel) => (
+                  <option key={rel.id} value={rel.id}>
+                    {rel.name}
+                  </option>
+                ))}
+              </select>
+              <Button type="button" size="sm" disabled={isPending} onClick={handleBulkApply}>
+                Apply
+              </Button>
+              <button
+                type="button"
+                onClick={() => setSelectedIssueIds([])}
+                className="text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
@@ -1005,6 +1237,19 @@ return (
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-subtle)]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${issue.title}`}
+                      checked={selectedIssueIds.includes(issue.id)}
+                      onChange={(e) =>
+                        setSelectedIssueIds((prev) =>
+                          e.target.checked
+                            ? [...prev, issue.id]
+                            : prev.filter((id) => id !== issue.id),
+                        )
+                      }
+                      className="h-3.5 w-3.5 shrink-0 accent-[var(--brand-mark)] cursor-pointer"
+                    />
                     <span className="shrink-0 font-mono text-xs text-[var(--fg-muted)]">
                       {projectKey}-{issue.sequence_id}
                     </span>
@@ -1115,6 +1360,30 @@ return (
         isPmOrAdmin={isPmOrAdmin}
         onOpenIssue={openEditIssueModal}
         onCreateTypedIssue={(t, sId) => openNewIssueModal("todo", t, sId)}
+        onFeedback={setFeedback}
+      />
+    )}
+
+    {/* TAB 2F-2: REPORTS (BURNDOWN, VELOCITY, TIME TRACKING) */}
+    {tab === "reports" && (
+      <ProjectReportsView
+        issues={effectiveIssues}
+        sprints={initialSprints}
+        worklogs={initialWorklogs}
+        workspaceUsers={workspaceUsers}
+      />
+    )}
+
+    {/* TAB 2F-3: RELEASES & BOARD SETTINGS */}
+    {tab === "releases" && (
+      <ProjectReleasesView
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectKey={projectKey}
+        issues={effectiveIssues}
+        releases={initialReleases}
+        boardConfig={boardConfig}
+        isPmOrAdmin={isPmOrAdmin}
         onFeedback={setFeedback}
       />
     )}
@@ -2006,6 +2275,52 @@ return (
                   ))}
                 </select>
               </div>
+
+              <div>
+                <label className="block text-xs font-medium">Parent / Epic</label>
+                <select
+                  value={formParentId}
+                  onChange={(e) => setFormParentId(e.target.value)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="">— None —</option>
+                  {effectiveIssues
+                    .filter((i) => i.id !== editingIssue?.id)
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {projectKey}-{i.sequence_id}: {i.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Release / Fix Version</label>
+                <select
+                  value={formReleaseId}
+                  onChange={(e) => setFormReleaseId(e.target.value)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="">— None —</option>
+                  {initialReleases.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">Estimate (minutes)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={formEstimateMinutes}
+                  onChange={(e) => setFormEstimateMinutes(Number(e.target.value) || 0)}
+                  className="mt-1.5 h-9 text-xs"
+                />
+              </div>
             </div>
 
             <div>
@@ -2038,6 +2353,26 @@ return (
               </Button>
             </div>
           </form>
+
+          {/* Jira Sub-tasks, Dependencies, Worklogs, Attachments, History */}
+          {editingIssue && (
+            <IssueJiraPanels
+              issue={editingIssue}
+              projectId={project.id}
+              projectSlug={project.slug}
+              projectKey={projectKey}
+              allIssues={effectiveIssues}
+              issueLinks={initialIssueLinks}
+              worklogs={initialWorklogs}
+              history={initialHistory}
+              attachments={initialAttachments}
+              workspaceUsers={workspaceUsers}
+              r2Enabled={r2Enabled}
+              onOpenIssue={openEditIssueModal}
+              onAddSubtask={(parentId) => openNewIssueModal("todo", "task", null, parentId)}
+              onFeedback={setFeedback}
+            />
+          )}
 
           {/* Comments Thread */}
           {editingIssue && (

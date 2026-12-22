@@ -113,3 +113,35 @@ export type IssueType = "task" | "epic" | "incident" | "dev_request" | "bug";
 export type IncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4";
 export type ContentCalendarItemRow =
   Database["public"]["Tables"]["content_calendar_items"]["Row"];
+export type ProjectReleaseRow = Database["public"]["Tables"]["project_releases"]["Row"];
+export type IssueLinkRow = Database["public"]["Tables"]["issue_links"]["Row"];
+export type IssueWorklogRow = Database["public"]["Tables"]["issue_worklogs"]["Row"];
+export type IssueHistoryRow = Database["public"]["Tables"]["issue_history"]["Row"];
+export type IssueAttachmentRow = Database["public"]["Tables"]["issue_attachments"]["Row"];
+
+export interface BoardSavedFilter {
+  id: string;
+  name: string;
+  query?: string;
+  state?: string;
+  issueType?: string;
+  priority?: string;
+  assigneeId?: string;
+  sprintId?: string;
+  releaseId?: string;
+}
+
+export interface BoardAutomationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  trigger: "subtasks_all_done" | "issue_assigned" | "moved_to_in_review";
+  action: "complete_parent" | "move_to_todo" | "notify_pm";
+}
+
+export interface ProjectBoardConfig {
+  wipLimits?: Partial<Record<IssueState, number>>;
+  columnLabels?: Partial<Record<IssueState, string>>;
+  savedFilters?: BoardSavedFilter[];
+  automations?: BoardAutomationRule[];
+}

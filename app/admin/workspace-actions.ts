@@ -3,6 +3,10 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { getWorkspaceSession, requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
+import {
+  recordIssueHistoryEntries,
+  runBoardAutomations,
+} from "@/app/admin/jira-actions";
 import { logAuditEvent, logLoginEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
 import { sendResendWorkspaceInvite } from "@/lib/email";
@@ -426,6 +430,9 @@ const issueSchema = z.object({
   deliverable_id: z.string().uuid().nullable().optional(),
   labels: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
   due_date: z.string().trim().nullable().optional(),
+  parent_id: z.string().uuid().nullable().optional(),
+  estimate_minutes: z.coerce.number().int().min(0).max(100_000).default(0),
+  release_id: z.string().uuid().nullable().optional(),
 });
 
 export async function upsertProjectIssueAction(
@@ -448,6 +455,9 @@ export async function upsertProjectIssueAction(
     deliverable_id?: string | null;
     labels?: string[];
     due_date?: string | null;
+    parent_id?: string | null;
+    estimate_minutes?: number;
+    release_id?: string | null;
   },
 ): Promise<ActionResult> {
   const session = await requireWorkspaceUser();
@@ -467,6 +477,9 @@ export async function upsertProjectIssueAction(
     milestone_id: payload.milestone_id || null,
     deliverable_id: payload.deliverable_id || null,
     due_date: payload.due_date || null,
+    parent_id: payload.parent_id && payload.parent_id !== payload.id ? payload.parent_id : null,
+    estimate_minutes: payload.estimate_minutes ?? 0,
+    release_id: payload.release_id || null,
   });
 
   if (!parsed.success) {
@@ -491,6 +504,9 @@ export async function upsertProjectIssueAction(
     deliverable_id: parsed.data.deliverable_id ?? null,
     labels: parsed.data.labels,
     due_date: parsed.data.due_date || null,
+    parent_id: parsed.data.parent_id ?? null,
+    estimate_minutes: parsed.data.estimate_minutes,
+    release_id: parsed.data.release_id ?? null,
   };
 
   const linkUrl = `/admin/workspace/${payload.project_slug}`;
@@ -498,12 +514,81 @@ export async function upsertProjectIssueAction(
   if (parsed.data.id) {
     const { data: prevIssue } = await supabase
       .from("project_issues")
-      .select("state, assignee_ids")
+      .select("state, priority, title, assignee_ids, parent_id, release_id, estimate_minutes")
       .eq("id", parsed.data.id)
       .maybeSingle();
 
     const { error } = await supabase.from("project_issues").update(data).eq("id", parsed.data.id);
     if (error) return { ok: false, message: error.message };
+
+    if (prevIssue) {
+      const historyRows: Array<{
+        issue_id: string;
+        project_id: string;
+        actor_id: string;
+        actor_name: string;
+        field_name: string;
+        old_value: string | null;
+        new_value: string | null;
+      }> = [];
+
+      if (prevIssue.state !== parsed.data.state) {
+        historyRows.push({
+          issue_id: parsed.data.id,
+          project_id: parsed.data.project_id,
+          actor_id: session.user.id,
+          actor_name: session.fullName,
+          field_name: "state",
+          old_value: prevIssue.state,
+          new_value: parsed.data.state,
+        });
+      }
+      if (prevIssue.priority !== parsed.data.priority) {
+        historyRows.push({
+          issue_id: parsed.data.id,
+          project_id: parsed.data.project_id,
+          actor_id: session.user.id,
+          actor_name: session.fullName,
+          field_name: "priority",
+          old_value: prevIssue.priority,
+          new_value: parsed.data.priority,
+        });
+      }
+      if (prevIssue.title !== parsed.data.title) {
+        historyRows.push({
+          issue_id: parsed.data.id,
+          project_id: parsed.data.project_id,
+          actor_id: session.user.id,
+          actor_name: session.fullName,
+          field_name: "title",
+          old_value: prevIssue.title,
+          new_value: parsed.data.title,
+        });
+      }
+      if ((prevIssue.estimate_minutes ?? 0) !== parsed.data.estimate_minutes) {
+        historyRows.push({
+          issue_id: parsed.data.id,
+          project_id: parsed.data.project_id,
+          actor_id: session.user.id,
+          actor_name: session.fullName,
+          field_name: "estimate",
+          old_value: `${prevIssue.estimate_minutes ?? 0}m`,
+          new_value: `${parsed.data.estimate_minutes}m`,
+        });
+      }
+      await recordIssueHistoryEntries(historyRows);
+
+      await runBoardAutomations({
+        projectId: parsed.data.project_id,
+        projectSlug: payload.project_slug,
+        issueId: parsed.data.id,
+        actorId: session.user.id,
+        actorName: session.fullName,
+        newState: parsed.data.state,
+        parentId: data.parent_id,
+        assignedCount: parsed.data.assignee_ids.length,
+      });
+    }
 
     if (prevIssue && prevIssue.state !== parsed.data.state) {
       const stateLabel = parsed.data.state.replace("_", " ").toUpperCase();
@@ -584,7 +669,7 @@ export async function updateIssueStateAction(
   const supabase = await createServerSupabaseClient();
   const { data: issue } = await supabase
     .from("project_issues")
-    .select("title, project_id, state")
+    .select("title, project_id, state, parent_id")
     .eq("id", issueId)
     .maybeSingle();
 
@@ -592,6 +677,28 @@ export async function updateIssueStateAction(
   if (error) return { ok: false, message: error.message };
 
   if (issue && issue.state !== state) {
+    await recordIssueHistoryEntries([
+      {
+        issue_id: issueId,
+        project_id: issue.project_id,
+        actor_id: session.user.id,
+        actor_name: session.fullName,
+        field_name: "state",
+        old_value: issue.state,
+        new_value: state,
+      },
+    ]);
+
+    await runBoardAutomations({
+      projectId: issue.project_id,
+      projectSlug,
+      issueId,
+      actorId: session.user.id,
+      actorName: session.fullName,
+      newState: state,
+      parentId: issue.parent_id,
+    });
+
     const stateLabel = state.replace("_", " ").toUpperCase();
     await emitWorkspaceNotifications({
       actorId: session.user.id,
