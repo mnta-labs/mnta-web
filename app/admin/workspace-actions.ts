@@ -411,6 +411,16 @@ const issueSchema = z.object({
   description: z.string().trim().max(12000).default(""),
   state: z.enum(["backlog", "todo", "in_progress", "in_review", "done", "cancelled"]),
   priority: z.enum(["urgent", "high", "medium", "low", "none"]),
+  issue_type: z.enum(["task", "epic", "incident", "dev_request", "bug"]).default("task"),
+  severity: z.enum(["sev1", "sev2", "sev3", "sev4"]).nullable().optional(),
+  story_points: z.coerce.number().int().min(0).max(100).default(0),
+  sprint_id: z.string().uuid().nullable().optional(),
+  github_issue_url: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^https:\/\/github\.com\/.+/i.test(v), "Invalid GitHub URL.")
+    .nullable()
+    .optional(),
   assignee_ids: z.array(z.string().uuid()).max(20).default([]),
   milestone_id: z.string().uuid().nullable().optional(),
   deliverable_id: z.string().uuid().nullable().optional(),
@@ -427,6 +437,11 @@ export async function upsertProjectIssueAction(
     description?: string;
     state: IssueState;
     priority: IssuePriority;
+    issue_type?: "task" | "epic" | "incident" | "dev_request" | "bug";
+    severity?: "sev1" | "sev2" | "sev3" | "sev4" | null;
+    story_points?: number;
+    sprint_id?: string | null;
+    github_issue_url?: string | null;
     assignee_id?: string | null;
     assignee_ids?: string[];
     milestone_id?: string | null;
@@ -445,6 +460,9 @@ export async function upsertProjectIssueAction(
 
   const parsed = issueSchema.safeParse({
     ...payload,
+    severity: payload.severity || null,
+    sprint_id: payload.sprint_id || null,
+    github_issue_url: payload.github_issue_url || null,
     assignee_ids: Array.from(new Set(normalizedAssignees)),
     milestone_id: payload.milestone_id || null,
     deliverable_id: payload.deliverable_id || null,
@@ -462,6 +480,11 @@ export async function upsertProjectIssueAction(
     description: parsed.data.description,
     state: parsed.data.state,
     priority: parsed.data.priority,
+    issue_type: parsed.data.issue_type,
+    severity: parsed.data.issue_type === "incident" ? (parsed.data.severity ?? "sev2") : null,
+    story_points: parsed.data.story_points,
+    sprint_id: parsed.data.sprint_id ?? null,
+    github_issue_url: parsed.data.github_issue_url ?? null,
     assignee_id: parsed.data.assignee_ids[0] ?? null,
     assignee_ids: parsed.data.assignee_ids,
     milestone_id: parsed.data.milestone_id ?? null,

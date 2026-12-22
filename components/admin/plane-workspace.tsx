@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   GanttChart,
+  GitBranch,
   GripVertical,
   Landmark,
   LayoutGrid,
@@ -23,6 +24,7 @@ import {
   Newspaper,
   PenTool,
   Plus,
+  Rocket,
   Send,
   Table2,
   Trash2,
@@ -32,7 +34,9 @@ import {
 } from "lucide-react";
 import { ProjectCalendarView } from "@/components/admin/workspace/project-calendar-view";
 import { ProjectGanttView } from "@/components/admin/workspace/project-gantt-view";
+import { ProjectGithubView } from "@/components/admin/workspace/project-github-view";
 import { ProjectOverviewView } from "@/components/admin/workspace/project-overview-view";
+import { ProjectScrumView } from "@/components/admin/workspace/project-scrum-view";
 import { ProjectTableView } from "@/components/admin/workspace/project-table-view";
 import { ProjectWhiteboardView } from "@/components/admin/workspace/project-whiteboard-view";
 import { Button } from "@/components/ui/button";
@@ -65,13 +69,16 @@ import type {
   FundingMilestoneRow,
   FundingProgramRow,
   FundingUpdateRow,
+  IncidentSeverity,
   IssueCommentRow,
   IssuePriority,
   IssueState,
+  IssueType,
   ProjectDocumentRow,
   ProjectIssueRow,
   ProjectMessageRow,
   ProjectRow,
+  ProjectSprintRow,
   WorkspaceRole,
   WorkspaceUserRow,
 } from "@/types/content";
@@ -91,6 +98,7 @@ interface PlaneWorkspaceProps {
   initialDocuments: ProjectDocumentRow[];
   initialMessages: ProjectMessageRow[];
   initialWhiteboard: unknown[];
+  initialSprints: ProjectSprintRow[];
   r2Enabled: boolean;
 }
 
@@ -99,13 +107,35 @@ type WorkspaceTab =
   | "board"
   | "list"
   | "table"
+  | "scrum"
   | "calendar"
   | "gantt"
   | "whiteboard"
   | "chat"
   | "milestones"
   | "funding"
-  | "documents";
+  | "documents"
+  | "github";
+
+const ISSUE_TYPE_LABELS: Record<IssueType, { label: string; badgeClass: string }> = {
+  task: { label: "Task", badgeClass: "border-[var(--border)] text-[var(--fg-muted)]" },
+  epic: {
+    label: "Planning",
+    badgeClass: "border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400",
+  },
+  incident: {
+    label: "Incident",
+    badgeClass: "border-red-500/60 bg-red-500/10 text-red-600 dark:text-red-400",
+  },
+  dev_request: {
+    label: "Dev Req",
+    badgeClass: "border-sky-500/50 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+  },
+  bug: {
+    label: "Bug",
+    badgeClass: "border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  },
+};
 
 const ISSUE_STATES: { id: IssueState; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "backlog", label: "Backlog", icon: Circle },
@@ -147,6 +177,7 @@ export function PlaneWorkspace({
   initialDocuments,
   initialMessages,
   initialWhiteboard,
+  initialSprints,
   r2Enabled,
 }: PlaneWorkspaceProps) {
   const [tab, setTab] = useState<WorkspaceTab>("board");
@@ -157,6 +188,8 @@ export function PlaneWorkspace({
   const [search, setSearch] = useState("");
   const [stateFilter, setStateFilter] = useState<IssueState | "all">("all");
   const [priorityFilter, setPriorityFilter] = useState<IssuePriority | "all">("all");
+  const [typeFilter, setTypeFilter] = useState<IssueType | "all">("all");
+  const [sprintFilter, setSprintFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverState, setDragOverState] = useState<IssueState | null>(null);
@@ -169,6 +202,11 @@ export function PlaneWorkspace({
   const [formDesc, setFormDesc] = useState("");
   const [formState, setFormState] = useState<IssueState>("todo");
   const [formPriority, setFormPriority] = useState<IssuePriority>("medium");
+  const [formIssueType, setFormIssueType] = useState<IssueType>("task");
+  const [formSeverity, setFormSeverity] = useState<IncidentSeverity>("sev2");
+  const [formStoryPoints, setFormStoryPoints] = useState<number>(0);
+  const [formSprintId, setFormSprintId] = useState<string>("");
+  const [formGithubUrl, setFormGithubUrl] = useState<string>("");
   const [formAssignees, setFormAssignees] = useState<string[]>([]);
   const [formMilestone, setFormMilestone] = useState<string>("");
   const [formDeliverable, setFormDeliverable] = useState<string>("");
@@ -286,6 +324,8 @@ const filteredIssues = useMemo(() => {
   return effectiveIssues.filter((issue) => {
     if (stateFilter !== "all" && issue.state !== stateFilter) return false;
     if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
+    if (typeFilter !== "all" && issue.issue_type !== typeFilter) return false;
+    if (sprintFilter !== "all" && issue.sprint_id !== sprintFilter) return false;
     if (assigneeFilter !== "all") {
       const ids =
         issue.assignee_ids && issue.assignee_ids.length > 0
@@ -308,14 +348,23 @@ const filteredIssues = useMemo(() => {
     }
     return true;
   });
-}, [effectiveIssues, stateFilter, priorityFilter, assigneeFilter, search, projectKey]);
+}, [effectiveIssues, stateFilter, priorityFilter, typeFilter, sprintFilter, assigneeFilter, search, projectKey]);
 
-function openNewIssueModal(defaultState: IssueState = "todo") {
+function openNewIssueModal(
+  defaultState: IssueState = "todo",
+  defaultType: IssueType = "task",
+  defaultSprintId: string | null = null,
+) {
   setEditingIssue(null);
   setFormTitle("");
   setFormDesc("");
   setFormState(defaultState);
-  setFormPriority("medium");
+  setFormPriority(defaultType === "incident" ? "urgent" : "medium");
+  setFormIssueType(defaultType);
+  setFormSeverity("sev2");
+  setFormStoryPoints(0);
+  setFormSprintId(defaultSprintId ?? "");
+  setFormGithubUrl("");
   setFormAssignees([]);
   setFormMilestone("");
   setFormDeliverable("");
@@ -331,6 +380,11 @@ function openEditIssueModal(issue: ProjectIssueRow) {
   setFormDesc(issue.description);
   setFormState(issue.state);
   setFormPriority(issue.priority);
+  setFormIssueType((issue.issue_type as IssueType) || "task");
+  setFormSeverity((issue.severity as IncidentSeverity) || "sev2");
+  setFormStoryPoints(issue.story_points ?? 0);
+  setFormSprintId(issue.sprint_id ?? "");
+  setFormGithubUrl(issue.github_issue_url ?? "");
   setFormAssignees(
     issue.assignee_ids && issue.assignee_ids.length > 0
       ? issue.assignee_ids
@@ -363,6 +417,11 @@ function handleSaveIssue(e: React.FormEvent) {
       description: formDesc,
       state: formState,
       priority: formPriority,
+      issue_type: formIssueType,
+      severity: formIssueType === "incident" ? formSeverity : null,
+      story_points: formStoryPoints,
+      sprint_id: formSprintId || null,
+      github_issue_url: formGithubUrl || null,
       assignee_ids: formAssignees,
       milestone_id: formMilestone || null,
       deliverable_id: formDeliverable || null,
@@ -594,6 +653,7 @@ return (
           { id: "board" as const, label: "Board", icon: LayoutGrid },
           { id: "list" as const, label: "List", icon: List },
           { id: "table" as const, label: "Table", icon: Table2 },
+          { id: "scrum" as const, label: `Scrum (${initialSprints.length})`, icon: Rocket },
           { id: "calendar" as const, label: "Calendar", icon: Calendar },
           { id: "gantt" as const, label: "Gantt", icon: GanttChart },
           { id: "whiteboard" as const, label: "Whiteboard", icon: PenTool },
@@ -616,6 +676,11 @@ return (
             id: "documents" as const,
             label: `Files (${initialDocuments.length})`,
             icon: FileText,
+          },
+          {
+            id: "github" as const,
+            label: "GitHub",
+            icon: GitBranch,
           },
         ].map((item) => {
           const Icon = item.icon;
@@ -646,6 +711,32 @@ return (
             placeholder="Filter issues..."
             className="h-8 w-40 text-xs"
           />
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as IssueType | "all")}
+            className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+          >
+            <option value="all">All Types</option>
+            <option value="task">Task</option>
+            <option value="epic">Top-level Planning</option>
+            <option value="dev_request">Dev Request</option>
+            <option value="bug">Bug Tracking</option>
+            <option value="incident">Incident Response</option>
+          </select>
+          {initialSprints.length > 0 && (
+            <select
+              value={sprintFilter}
+              onChange={(e) => setSprintFilter(e.target.value)}
+              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+            >
+              <option value="all">All Sprints</option>
+              {initialSprints.map((sp) => (
+                <option key={sp.id} value={sp.id}>
+                  {sp.name}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as IssuePriority | "all")}
@@ -810,14 +901,31 @@ return (
                       )}
 
                       <div className="flex items-center justify-between gap-2 pt-1">
-                        <span
-                          className={cn(
-                            "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-                            PRIORITY_STYLES[issue.priority],
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={cn(
+                              "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                              PRIORITY_STYLES[issue.priority],
+                            )}
+                          >
+                            {issue.priority}
+                          </span>
+                          {issue.issue_type !== "task" && (
+                            <span
+                              className={cn(
+                                "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
+                                ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"].badgeClass,
+                              )}
+                            >
+                              {ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"].label}
+                            </span>
                           )}
-                        >
-                          {issue.priority}
-                        </span>
+                          {issue.story_points > 0 && (
+                            <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.5 font-mono text-[10px] text-[var(--fg-muted)]">
+                              {issue.story_points}p
+                            </span>
+                          )}
+                        </div>
 
                         <div className="flex items-center gap-2">
                           {commentCount > 0 && (
@@ -992,6 +1100,32 @@ return (
         projectSlug={project.slug}
         projectTitle={project.title}
         initialElements={initialWhiteboard}
+        onFeedback={setFeedback}
+      />
+    )}
+
+    {/* TAB 2F: SCRUM & PLANNING */}
+    {tab === "scrum" && (
+      <ProjectScrumView
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectKey={projectKey}
+        issues={effectiveIssues}
+        sprints={initialSprints}
+        isPmOrAdmin={isPmOrAdmin}
+        onOpenIssue={openEditIssueModal}
+        onCreateTypedIssue={(t, sId) => openNewIssueModal("todo", t, sId)}
+        onFeedback={setFeedback}
+      />
+    )}
+
+    {/* TAB 2G: GITHUB INTEGRATION */}
+    {tab === "github" && (
+      <ProjectGithubView
+        projectId={project.id}
+        projectSlug={project.slug}
+        initialRepo={project.github_repo}
+        isPmOrAdmin={isPmOrAdmin}
         onFeedback={setFeedback}
       />
     )}
@@ -1712,6 +1846,65 @@ return (
               </div>
 
               <div>
+                <label className="block text-xs font-medium">Type</label>
+                <select
+                  value={formIssueType}
+                  onChange={(e) => setFormIssueType(e.target.value as IssueType)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="task">Task</option>
+                  <option value="epic">Top-level Planning (Epic)</option>
+                  <option value="dev_request">Development Request</option>
+                  <option value="bug">Bug Tracking</option>
+                  <option value="incident">Incident Response</option>
+                </select>
+              </div>
+
+              {formIssueType === "incident" ? (
+                <div>
+                  <label className="block text-xs font-medium">Incident Severity</label>
+                  <select
+                    value={formSeverity}
+                    onChange={(e) => setFormSeverity(e.target.value as IncidentSeverity)}
+                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                  >
+                    <option value="sev1">SEV1 — Critical Outage</option>
+                    <option value="sev2">SEV2 — Major</option>
+                    <option value="sev3">SEV3 — Minor</option>
+                    <option value="sev4">SEV4 — Low</option>
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium">Story Points</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={formStoryPoints}
+                    onChange={(e) => setFormStoryPoints(Number(e.target.value) || 0)}
+                    className="mt-1.5 h-9 text-xs"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium">Scrum Sprint</label>
+                <select
+                  value={formSprintId}
+                  onChange={(e) => setFormSprintId(e.target.value)}
+                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                >
+                  <option value="">— Backlog / No Sprint —</option>
+                  {initialSprints.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name} ({sp.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
                 <label className="block text-xs font-medium">Priority</label>
                 <select
                   value={formPriority}
@@ -1759,6 +1952,17 @@ return (
                     );
                   })}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium">GitHub Issue / PR URL</label>
+                <Input
+                  type="url"
+                  value={formGithubUrl}
+                  onChange={(e) => setFormGithubUrl(e.target.value)}
+                  placeholder="https://github.com/owner/repo/issues/1"
+                  className="mt-1.5 h-9 text-xs"
+                />
               </div>
 
               <div>

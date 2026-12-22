@@ -149,6 +149,7 @@ export type Database = {
           category: Database["public"]["Enums"]["project_category"];
           created_at: string;
           description: string;
+          github_repo: string | null;
           id: string;
           is_published: boolean;
           links: Json;
@@ -166,6 +167,7 @@ export type Database = {
           category: Database["public"]["Enums"]["project_category"];
           created_at?: string;
           description?: string;
+          github_repo?: string | null;
           id?: string;
           is_published?: boolean;
           links?: Json;
@@ -183,6 +185,7 @@ export type Database = {
           category?: Database["public"]["Enums"]["project_category"];
           created_at?: string;
           description?: string;
+          github_repo?: string | null;
           id?: string;
           is_published?: boolean;
           links?: Json;
@@ -724,6 +727,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      project_sprints: {
+        Row: {
+          created_at: string;
+          end_date: string;
+          goal: string;
+          id: string;
+          name: string;
+          project_id: string;
+          start_date: string;
+          status: string;
+        };
+        Insert: {
+          created_at?: string;
+          end_date: string;
+          goal?: string;
+          id?: string;
+          name: string;
+          project_id: string;
+          start_date: string;
+          status?: string;
+        };
+        Update: {
+          created_at?: string;
+          end_date?: string;
+          goal?: string;
+          id?: string;
+          name?: string;
+          project_id?: string;
+          start_date?: string;
+          status?: string;
+        };
+        Relationships: [];
+      };
       project_whiteboards: {
         Row: {
           project_id: string;
@@ -777,15 +813,20 @@ export type Database = {
           deliverable_id: string | null;
           description: string;
           due_date: string | null;
+          github_issue_url: string | null;
           id: string;
+          issue_type: string;
           labels: string[];
           milestone_id: string | null;
           priority: Database["public"]["Enums"]["issue_priority"];
           project_id: string;
           reporter_id: string | null;
           sequence_id: number;
+          severity: string | null;
           sort_order: number;
+          sprint_id: string | null;
           state: Database["public"]["Enums"]["issue_state"];
+          story_points: number;
           title: string;
           updated_at: string;
         };
@@ -796,15 +837,20 @@ export type Database = {
           deliverable_id?: string | null;
           description?: string;
           due_date?: string | null;
+          github_issue_url?: string | null;
           id?: string;
+          issue_type?: string;
           labels?: string[];
           milestone_id?: string | null;
           priority?: Database["public"]["Enums"]["issue_priority"];
           project_id: string;
           reporter_id?: string | null;
           sequence_id?: number;
+          severity?: string | null;
           sort_order?: number;
+          sprint_id?: string | null;
           state?: Database["public"]["Enums"]["issue_state"];
+          story_points?: number;
           title: string;
           updated_at?: string;
         };
@@ -815,15 +861,20 @@ export type Database = {
           deliverable_id?: string | null;
           description?: string;
           due_date?: string | null;
+          github_issue_url?: string | null;
           id?: string;
+          issue_type?: string;
           labels?: string[];
           milestone_id?: string | null;
           priority?: Database["public"]["Enums"]["issue_priority"];
           project_id?: string;
           reporter_id?: string | null;
           sequence_id?: number;
+          severity?: string | null;
           sort_order?: number;
+          sprint_id?: string | null;
           state?: Database["public"]["Enums"]["issue_state"];
+          story_points?: number;
           title?: string;
           updated_at?: string;
         };
