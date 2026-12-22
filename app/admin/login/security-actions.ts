@@ -145,11 +145,14 @@ export async function recordFailedLoginAttemptAction(email: string): Promise<{ l
 
 export async function establishSessionSecurityAction(options: {
   rememberDevice: boolean;
+  accessToken?: string;
 }): Promise<{ ok: boolean; expiresAt?: number }> {
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = options.accessToken
+    ? await supabase.auth.getUser(options.accessToken)
+    : await supabase.auth.getUser();
 
   if (!user) {
     return { ok: false };

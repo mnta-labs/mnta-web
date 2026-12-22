@@ -86,7 +86,7 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
       const supabase = createBrowserSupabaseClient();
 
       if (mode === "password") {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,
         });
@@ -132,7 +132,10 @@ export function LoginForm({ trustedEmail = null, initialNotice = null }: LoginFo
           return;
         }
 
-        const secRes = await establishSessionSecurityAction({ rememberDevice });
+        const secRes = await establishSessionSecurityAction({
+          rememberDevice,
+          accessToken: signInData.session?.access_token,
+        });
         if (!secRes.ok) {
           setMessage({
             type: "error",
