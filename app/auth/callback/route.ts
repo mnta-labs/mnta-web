@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { logLoginEvent } from "@/lib/audit";
+import {
+  createSessionGuardToken,
+  hashUserAgent,
+  SESSION_GUARD_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+} from "@/lib/security-crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -14,7 +20,18 @@ export async function GET(request: Request) {
     const supabase = await createServerSupabaseClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      const response = NextResponse.redirect(`${origin}${safeNext}`);
       if (data.user) {
+        const uaHash = await hashUserAgent(request.headers.get("user-agent"));
+        const { token } = await createSessionGuardToken(data.user.id, uaHash);
+        response.cookies.set(SESSION_GUARD_COOKIE, token, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: SESSION_MAX_AGE_SECONDS,
+        });
+
         const { data: wsUser } = await supabase
           .from("workspace_users")
           .select("role")
@@ -27,7 +44,7 @@ export async function GET(request: Request) {
           method: "magic_link",
         });
       }
-      return NextResponse.redirect(`${origin}${safeNext}`);
+      return response;
     }
   }
 

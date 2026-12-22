@@ -1,7 +1,13 @@
 import "server-only";
 import { cache } from "react";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
+import {
+  hashUserAgent,
+  SESSION_GUARD_COOKIE,
+  verifySessionGuardToken,
+} from "@/lib/security-crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { WorkspaceRole } from "@/types/content";
 
@@ -12,6 +18,7 @@ export interface WorkspaceSession {
   email: string;
   mustChangePassword: boolean;
   teamMemberId: string | null;
+  sessionExpiresAt: number | null;
 }
 
 export const getWorkspaceSession = cache(async (): Promise<WorkspaceSession | null> => {
@@ -22,6 +29,15 @@ export const getWorkspaceSession = cache(async (): Promise<WorkspaceSession | nu
   } = await supabase.auth.getUser();
 
   if (error || !user) {
+    return null;
+  }
+
+  const [cookieStore, hdrs] = await Promise.all([cookies(), headers()]);
+  const guardToken = cookieStore.get(SESSION_GUARD_COOKIE)?.value;
+  const uaHash = await hashUserAgent(hdrs.get("user-agent"));
+  const guardCheck = await verifySessionGuardToken(guardToken, user.id, uaHash);
+
+  if (!guardCheck.valid) {
     return null;
   }
 
@@ -42,6 +58,7 @@ export const getWorkspaceSession = cache(async (): Promise<WorkspaceSession | nu
       email: workspaceRow.email || user.email || "",
       mustChangePassword: workspaceRow.must_change_password,
       teamMemberId: workspaceRow.team_member_id,
+      sessionExpiresAt: guardCheck.exp ?? null,
     };
   }
 
@@ -58,6 +75,7 @@ export const getWorkspaceSession = cache(async (): Promise<WorkspaceSession | nu
     email: user.email || "",
     mustChangePassword: false,
     teamMemberId: null,
+    sessionExpiresAt: guardCheck.exp ?? null,
   };
 });
 

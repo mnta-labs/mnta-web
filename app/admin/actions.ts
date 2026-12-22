@@ -1,10 +1,12 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
 import { logAuditEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
+import { SESSION_GUARD_COOKIE } from "@/lib/security-crypto";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   fundingBudgetItemSchema,
@@ -72,6 +74,8 @@ function revalidatePublic(extraPaths: string[] = []) {
 export async function logoutAction() {
   const supabase = await createServerSupabaseClient();
   await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  cookieStore.delete(SESSION_GUARD_COOKIE);
   redirect("/admin/login");
 }
 

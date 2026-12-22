@@ -37,6 +37,7 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
       email={session.email}
       fullName={session.fullName}
       role={session.role}
+      sessionExpiresAt={session.sessionExpiresAt}
       projects={projects ?? []}
       initialNotifications={notifications ?? []}
     >

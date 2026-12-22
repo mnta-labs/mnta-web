@@ -2,6 +2,11 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/types/database.types";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/env";
+import {
+  hashUserAgent,
+  SESSION_GUARD_COOKIE,
+  verifySessionGuardToken,
+} from "@/lib/security-crypto";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -37,6 +42,32 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAdminRoute = pathname.startsWith("/admin");
   const isLoginRoute = pathname === "/admin/login";
+
+  if (isAdminRoute && userId) {
+    const uaHash = await hashUserAgent(request.headers.get("user-agent"));
+    const guardToken = request.cookies.get(SESSION_GUARD_COOKIE)?.value;
+    const guardCheck = await verifySessionGuardToken(guardToken, userId, uaHash);
+
+    if (!guardCheck.valid) {
+      await supabase.auth.signOut();
+      supabaseResponse.cookies.delete(SESSION_GUARD_COOKIE);
+
+      if (!isLoginRoute) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = "/admin/login";
+        loginUrl.searchParams.set("next", pathname);
+        loginUrl.searchParams.set("reason", "session_expired");
+        const redirectRes = NextResponse.redirect(loginUrl);
+        redirectRes.cookies.delete(SESSION_GUARD_COOKIE);
+        for (const c of supabaseResponse.cookies.getAll()) {
+          redirectRes.cookies.set(c);
+        }
+        return redirectRes;
+      }
+
+      return supabaseResponse;
+    }
+  }
 
   if (isAdminRoute && !isLoginRoute && !userId) {
     const loginUrl = request.nextUrl.clone();

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Briefcase,
@@ -29,6 +29,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { NotificationBell } from "@/components/admin/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { logoutAction } from "@/app/admin/actions";
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { WorkspaceNotificationRow, WorkspaceRole } from "@/types/content";
 
@@ -45,6 +46,7 @@ interface AdminSidebarProps {
   email: string;
   fullName: string;
   role: WorkspaceRole;
+  sessionExpiresAt?: number | null;
   projects: SidebarProjectItem[];
   initialNotifications: WorkspaceNotificationRow[];
   children: React.ReactNode;
@@ -158,13 +160,58 @@ export function AdminSidebar({
   email,
   fullName,
   role,
+  sessionExpiresAt,
   projects,
   initialNotifications,
   children,
 }: AdminSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [remainingText, setRemainingText] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sessionExpiresAt) return;
+
+    let cancelled = false;
+    const forceExpire = async () => {
+      if (cancelled) return;
+      try {
+        const supabase = createBrowserSupabaseClient();
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore signOut errors; server proxy also enforces expiry
+      }
+      router.replace("/admin/login?reason=session_expired");
+      router.refresh();
+    };
+
+    const updateCountdown = () => {
+      const diff = sessionExpiresAt - Date.now();
+      if (diff <= 0) {
+        void forceExpire();
+        return false;
+      }
+      const totalMins = Math.floor(diff / 60000);
+      const hrs = Math.floor(totalMins / 60);
+      const mins = totalMins % 60;
+      setRemainingText(`${hrs}h ${mins}m`);
+      return true;
+    };
+
+    if (!updateCountdown()) return;
+    const interval = setInterval(() => {
+      if (!updateCountdown()) {
+        clearInterval(interval);
+      }
+    }, 60_000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [sessionExpiresAt, router]);
 
   function isActive(item: NavItem) {
     if (item.exact) return pathname === item.href;
@@ -369,6 +416,11 @@ export function AdminSidebar({
             </button>
           </form>
         </div>
+        {!collapsed && remainingText && (
+          <p className="font-mono text-[10px] text-[var(--fg-muted)]">
+            Auto-logout in {remainingText}
+          </p>
+        )}
       </div>
     </div>
   );
