@@ -43,29 +43,24 @@ export async function updateSession(request: NextRequest) {
   const isAdminRoute = pathname.startsWith("/admin");
   const isLoginRoute = pathname === "/admin/login";
 
-  if (isAdminRoute && userId) {
+  // Enforce 12-hour HMAC-signed & UA-bound session guard on protected /admin/* routes (never on /admin/login)
+  if (isAdminRoute && !isLoginRoute && userId) {
     const uaHash = await hashUserAgent(request.headers.get("user-agent"));
     const guardToken = request.cookies.get(SESSION_GUARD_COOKIE)?.value;
     const guardCheck = await verifySessionGuardToken(guardToken, userId, uaHash);
 
     if (!guardCheck.valid) {
       await supabase.auth.signOut();
-      supabaseResponse.cookies.delete(SESSION_GUARD_COOKIE);
-
-      if (!isLoginRoute) {
-        const loginUrl = request.nextUrl.clone();
-        loginUrl.pathname = "/admin/login";
-        loginUrl.searchParams.set("next", pathname);
-        loginUrl.searchParams.set("reason", "session_expired");
-        const redirectRes = NextResponse.redirect(loginUrl);
-        redirectRes.cookies.delete(SESSION_GUARD_COOKIE);
-        for (const c of supabaseResponse.cookies.getAll()) {
-          redirectRes.cookies.set(c);
-        }
-        return redirectRes;
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/admin/login";
+      loginUrl.searchParams.set("next", pathname);
+      loginUrl.searchParams.set("reason", "session_expired");
+      const redirectRes = NextResponse.redirect(loginUrl);
+      redirectRes.cookies.delete(SESSION_GUARD_COOKIE);
+      for (const c of supabaseResponse.cookies.getAll()) {
+        redirectRes.cookies.set(c);
       }
-
-      return supabaseResponse;
+      return redirectRes;
     }
   }
 
@@ -76,14 +71,21 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isLoginRoute && userId) {
-    const { data: isMember } = await supabase.rpc("is_workspace_member");
-    const { data: isAdmin } = isMember ? { data: true } : await supabase.rpc("is_admin");
-    if (isMember || isAdmin) {
-      const adminUrl = request.nextUrl.clone();
-      adminUrl.pathname = "/admin/workspace";
-      adminUrl.search = "";
-      return NextResponse.redirect(adminUrl);
+  // Only redirect GET /admin/login when BOTH Supabase session and 12h session guard are valid
+  if (isLoginRoute && userId && request.method === "GET") {
+    const uaHash = await hashUserAgent(request.headers.get("user-agent"));
+    const guardToken = request.cookies.get(SESSION_GUARD_COOKIE)?.value;
+    const guardCheck = await verifySessionGuardToken(guardToken, userId, uaHash);
+
+    if (guardCheck.valid) {
+      const { data: isMember } = await supabase.rpc("is_workspace_member");
+      const { data: isAdmin } = isMember ? { data: true } : await supabase.rpc("is_admin");
+      if (isMember || isAdmin) {
+        const adminUrl = request.nextUrl.clone();
+        adminUrl.pathname = "/admin/workspace";
+        adminUrl.search = "";
+        return NextResponse.redirect(adminUrl);
+      }
     }
   }
 
