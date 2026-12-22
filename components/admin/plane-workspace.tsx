@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   GanttChart,
+  GripVertical,
   Landmark,
   LayoutGrid,
   Link2,
@@ -157,6 +158,9 @@ export function PlaneWorkspace({
   const [stateFilter, setStateFilter] = useState<IssueState | "all">("all");
   const [priorityFilter, setPriorityFilter] = useState<IssuePriority | "all">("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
+  const [dragOverState, setDragOverState] = useState<IssueState | null>(null);
+  const [optimisticStates, setOptimisticStates] = useState<Record<string, IssueState>>({});
 
   // Issue Modal (Create / Edit)
   const [modalOpen, setModalOpen] = useState(false);
@@ -271,8 +275,15 @@ const milestoneMap = useMemo(
   [milestones],
 );
 
+const effectiveIssues = useMemo(() => {
+  return initialIssues.map((issue) => {
+    const override = optimisticStates[issue.id];
+    return override ? { ...issue, state: override } : issue;
+  });
+}, [initialIssues, optimisticStates]);
+
 const filteredIssues = useMemo(() => {
-  return initialIssues.filter((issue) => {
+  return effectiveIssues.filter((issue) => {
     if (stateFilter !== "all" && issue.state !== stateFilter) return false;
     if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
     if (assigneeFilter !== "all") {
@@ -297,7 +308,7 @@ const filteredIssues = useMemo(() => {
     }
     return true;
   });
-}, [initialIssues, stateFilter, priorityFilter, assigneeFilter, search, projectKey]);
+}, [effectiveIssues, stateFilter, priorityFilter, assigneeFilter, search, projectKey]);
 
 function openNewIssueModal(defaultState: IssueState = "todo") {
   setEditingIssue(null);
@@ -364,8 +375,14 @@ function handleSaveIssue(e: React.FormEvent) {
 }
 
 function handleQuickStateChange(issueId: string, nextState: IssueState) {
+  setOptimisticStates((prev) => ({ ...prev, [issueId]: nextState }));
   startTransition(async () => {
     const res = await updateIssueStateAction(issueId, nextState, project.slug);
+    setOptimisticStates((prev) => {
+      const next = { ...prev };
+      delete next[issueId];
+      return next;
+    });
     if (!res.ok) setFeedback({ ok: false, text: res.message });
   });
 }
@@ -676,10 +693,34 @@ return (
         {ISSUE_STATES.map((col) => {
           const colIssues = filteredIssues.filter((i) => i.state === col.id);
           const ColIcon = col.icon;
+          const isDropTarget = dragOverState === col.id;
           return (
             <div
               key={col.id}
-              className="flex w-72 shrink-0 flex-col rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)]"
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverState !== col.id) setDragOverState(col.id);
+              }}
+              onDragLeave={() => {
+                if (dragOverState === col.id) setDragOverState(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOverState(null);
+                const droppedId = e.dataTransfer.getData("text/plain") || draggedIssueId;
+                setDraggedIssueId(null);
+                if (!droppedId) return;
+                const targetIssue = effectiveIssues.find((i) => i.id === droppedId);
+                if (targetIssue && targetIssue.state !== col.id) {
+                  handleQuickStateChange(droppedId, col.id);
+                }
+              }}
+              className={cn(
+                "flex w-72 shrink-0 flex-col rounded-[2px] border transition-colors",
+                isDropTarget
+                  ? "border-[var(--brand-mark)] bg-[var(--brand-mark)]/5"
+                  : "border-[var(--border)] bg-[var(--bg-subtle)]",
+              )}
             >
               <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2.5">
                 <div className="flex items-center gap-2">
@@ -716,10 +757,24 @@ return (
                   return (
                     <div
                       key={issue.id}
-                      className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--brand-mark)] transition-colors"
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggedIssueId(issue.id);
+                        e.dataTransfer.setData("text/plain", issue.id);
+                        e.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragEnd={() => {
+                        setDraggedIssueId(null);
+                        setDragOverState(null);
+                      }}
+                      className={cn(
+                        "rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--brand-mark)] transition-all cursor-grab active:cursor-grabbing",
+                        draggedIssueId === issue.id && "opacity-50",
+                      )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] text-[var(--fg-muted)]">
+                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
+                          <GripVertical className="h-3 w-3 opacity-50" />
                           {projectKey}-{issue.sequence_id}
                         </span>
                         <select
