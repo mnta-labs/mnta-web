@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ export interface WorkspaceSession {
   teamMemberId: string | null;
 }
 
-export async function getWorkspaceSession(): Promise<WorkspaceSession | null> {
+export const getWorkspaceSession = cache(async (): Promise<WorkspaceSession | null> => {
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -58,7 +59,7 @@ export async function getWorkspaceSession(): Promise<WorkspaceSession | null> {
     mustChangePassword: false,
     teamMemberId: null,
   };
-}
+});
 
 export async function requireWorkspaceUser(options?: {
   allowPasswordChangePage?: boolean;

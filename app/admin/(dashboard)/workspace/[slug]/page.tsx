@@ -13,11 +13,19 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
   const session = await requireWorkspaceUser();
   const supabase = await createServerSupabaseClient();
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("*")
-    .eq("slug", slug)
-    .maybeSingle();
+  const [
+    { data: project },
+    { data: workspaceUsers },
+    { data: allFundingPrograms },
+  ] = await Promise.all([
+    supabase.from("projects").select("*").eq("slug", slug).maybeSingle(),
+    supabase
+      .from("workspace_users")
+      .select("*")
+      .eq("is_active", true)
+      .order("full_name", { ascending: true }),
+    supabase.from("funding_programs").select("*").order("updated_at", { ascending: false }),
+  ]);
 
   if (!project) {
     notFound();
@@ -25,8 +33,6 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
 
   const [
     { data: issues },
-    { data: workspaceUsers },
-    { data: allFundingPrograms },
     { data: documents },
     { data: projectMessages },
     { data: whiteboard },
@@ -38,12 +44,6 @@ export default async function WorkspaceProjectPage({ params }: WorkspaceProjectP
         .eq("project_id", project.id)
         .order("sort_order", { ascending: true })
         .order("sequence_id", { ascending: false }),
-      supabase
-        .from("workspace_users")
-        .select("*")
-        .eq("is_active", true)
-        .order("full_name", { ascending: true }),
-      supabase.from("funding_programs").select("*").order("updated_at", { ascending: false }),
       supabase
         .from("project_documents")
         .select("*")
