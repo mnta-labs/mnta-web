@@ -40,9 +40,10 @@ export function ProjectGanttView({
     const minMs = Math.min(...allDates) - 7 * DAY_MS;
     const maxMs = Math.max(...allDates) + 14 * DAY_MS;
     const spanDays = Math.max(28, Math.ceil((maxMs - minMs) / DAY_MS));
+    const stepDays = spanDays > 90 ? 14 : 7;
 
     const cols: { label: string; leftPct: number }[] = [];
-    for (let d = 0; d <= spanDays; d += 7) {
+    for (let d = 0; d <= spanDays - stepDays / 2; d += stepDays) {
       const dt = new Date(minMs + d * DAY_MS);
       const label = new Intl.DateTimeFormat("en-US", {
         month: "short",
@@ -55,6 +56,8 @@ export function ProjectGanttView({
 
     return { startMs: minMs, totalDays: spanDays, columns: cols, todayPct: tPct };
   }, [issues, milestones, todayIso]);
+
+  const containerMinWidthPx = Math.max(960, 256 + totalDays * 10);
 
   function getRangeStyle(startIso: string, endIso: string) {
     const s = toDayMs(startIso);
@@ -86,18 +89,18 @@ export function ProjectGanttView({
       </div>
 
       <div className="overflow-x-auto rounded-[2px] border border-[var(--border)] bg-[var(--surface)]">
-        <div className="min-w-[900px]">
+        <div style={{ minWidth: `${containerMinWidthPx}px` }}>
           {/* Timeline Header */}
           <div className="flex border-b border-[var(--border)] bg-[var(--bg-subtle)]">
-            <div className="w-64 shrink-0 border-r border-[var(--border)] px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+            <div className="sticky left-0 z-10 w-64 shrink-0 border-r border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
               Milestone / Task
             </div>
-            <div className="relative flex-1 h-8">
+            <div className="relative h-8 flex-1 overflow-hidden">
               {columns.map((c) => (
                 <span
                   key={c.label + c.leftPct}
                   style={{ left: `${c.leftPct}%` }}
-                  className="absolute top-2 border-l border-[var(--border)] pl-1.5 font-mono text-[10px] text-[var(--fg-muted)]"
+                  className="absolute top-2 whitespace-nowrap border-l border-[var(--border)] pl-1.5 font-mono text-[10px] text-[var(--fg-muted)]"
                 >
                   {c.label}
                 </span>
@@ -116,7 +119,7 @@ export function ProjectGanttView({
                 key={m.id}
                 className="flex border-b border-[var(--border)] bg-[var(--bg-subtle)]/40"
               >
-                <div className="flex w-64 shrink-0 items-center gap-2 border-r border-[var(--border)] px-3 py-2.5 text-xs">
+                <div className="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-r border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs">
                   <Milestone className="h-3.5 w-3.5 shrink-0 text-[var(--brand-mark)]" />
                   <span className="truncate font-medium">{m.title}</span>
                 </div>
@@ -167,7 +170,7 @@ export function ProjectGanttView({
                   <button
                     type="button"
                     onClick={() => onOpenIssue(issue)}
-                    className="flex w-64 shrink-0 items-center gap-2 border-r border-[var(--border)] px-3 py-2 text-left text-xs hover:underline cursor-pointer"
+                    className="sticky left-0 z-10 flex w-64 shrink-0 items-center gap-2 border-r border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left text-xs hover:underline cursor-pointer"
                   >
                     <span className="shrink-0 font-mono text-[10px] text-[var(--fg-muted)]">
                       {projectKey}-{issue.sequence_id}
