@@ -154,27 +154,36 @@ export async function fetchGithubRepoItemsAction(
     return { ok: false, items: [], message: "Invalid GitHub repository." };
   }
 
+  const token = process.env.GITHUB_TOKEN?.trim();
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "User-Agent": "mnta-web-workspace",
+    "X-GitHub-Api-Version": "2022-11-28",
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   try {
     const res = await fetch(
       `https://api.github.com/repos/${cleanRepo}/issues?state=open&per_page=25`,
-      { headers, next: { revalidate: 60 } },
+      { headers, cache: "no-store" },
     );
     if (!res.ok) {
+      let message = `GitHub API returned ${res.status}.`;
+      if (res.status === 404) {
+        message = token
+          ? "Repository not found (404). GITHUB_TOKEN is configured, so verify the token has access to this repository/organization (classic `repo` scope or fine-grained Issues/PRs read + Org approval) and that the repo slug is exact."
+          : "Repository not found (if private, add GITHUB_TOKEN env var and redeploy).";
+      } else if (res.status === 401) {
+        message = "GitHub authentication failed (401). Check that GITHUB_TOKEN is valid and not expired.";
+      } else if (res.status === 403) {
+        message = "GitHub access denied or rate-limited (403). Check GITHUB_TOKEN permissions.";
+      }
       return {
         ok: false,
         items: [],
-        message:
-          res.status === 404
-            ? "Repository not found (if private, add GITHUB_TOKEN env var)."
-            : `GitHub API returned ${res.status}.`,
+        message,
       };
     }
 
