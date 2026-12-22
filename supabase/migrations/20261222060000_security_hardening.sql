@@ -172,3 +172,66 @@ $$;
 
 revoke all on function public.update_my_workspace_profile(text, text) from public;
 grant execute on function public.update_my_workspace_profile(text, text) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 9. Funding child tables: public SELECT requires parent funding_programs.is_public = true
+-- -----------------------------------------------------------------------------
+drop policy if exists "funding_budget_items: publik baca" on public.funding_budget_items;
+create policy "funding_budget_items: publik baca"
+  on public.funding_budget_items for select
+  to anon, authenticated
+  using (
+    is_public = true
+    and exists (
+      select 1 from public.funding_programs p
+      where p.id = program_id and p.is_public = true
+    )
+  );
+
+drop policy if exists "funding_milestones: publik baca" on public.funding_milestones;
+create policy "funding_milestones: publik baca"
+  on public.funding_milestones for select
+  to anon, authenticated
+  using (
+    is_public = true
+    and exists (
+      select 1 from public.funding_programs p
+      where p.id = program_id and p.is_public = true
+    )
+  );
+
+drop policy if exists "funding_deliverables: publik baca" on public.funding_deliverables;
+create policy "funding_deliverables: publik baca"
+  on public.funding_deliverables for select
+  to anon, authenticated
+  using (
+    is_public = true
+    and exists (
+      select 1 from public.funding_programs p
+      where p.id = program_id and p.is_public = true
+    )
+  );
+
+drop policy if exists "funding_updates: publik baca" on public.funding_updates;
+create policy "funding_updates: publik baca"
+  on public.funding_updates for select
+  to anon, authenticated
+  using (
+    is_public = true
+    and exists (
+      select 1 from public.funding_programs p
+      where p.id = program_id and p.is_public = true
+    )
+  );
+
+drop policy if exists "funding_documents: publik baca" on public.funding_documents;
+create policy "funding_documents: publik baca"
+  on public.funding_documents for select
+  to anon, authenticated
+  using (
+    is_public = true
+    and exists (
+      select 1 from public.funding_programs p
+      where p.id = program_id and p.is_public = true
+    )
+  );

@@ -27,6 +27,13 @@ export interface ActionResult {
   message: string;
 }
 
+const IMAGE_EXT_BY_MIME: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
+};
+
 function revalidatePublic(extraPaths: string[] = []) {
   updateTag(CACHE_TAGS.settings);
   updateTag(CACHE_TAGS.services);
@@ -59,7 +66,10 @@ export async function upsertTeamMemberAction(formData: FormData): Promise<Action
     if (photoFile.size > 5 * 1024 * 1024) {
       return { ok: false, message: "Photo must be 5 MB or smaller." };
     }
-    const ext = photoFile.name.split(".").pop()?.toLowerCase() || "jpg";
+    const ext = IMAGE_EXT_BY_MIME[photoFile.type];
+    if (!ext) {
+      return { ok: false, message: "Photo must be a JPG, PNG, WebP, or AVIF image." };
+    }
     const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const { error: uploadErr } = await supabase.storage
       .from("team-photos")
@@ -139,7 +149,10 @@ export async function upsertProjectAction(formData: FormData): Promise<ActionRes
     if (thumbFile.size > 8 * 1024 * 1024) {
       return { ok: false, message: "Thumbnail must be 8 MB or smaller." };
     }
-    const ext = thumbFile.name.split(".").pop()?.toLowerCase() || "jpg";
+    const ext = IMAGE_EXT_BY_MIME[thumbFile.type];
+    if (!ext) {
+      return { ok: false, message: "Thumbnail must be a JPG, PNG, WebP, or AVIF image." };
+    }
     const fileName = `thumb-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const { error: uploadErr } = await supabase.storage
       .from("project-media")
@@ -272,8 +285,11 @@ export async function addProjectMediaAction(formData: FormData): Promise<ActionR
     return { ok: false, message: "Image must be 8 MB or smaller." };
   }
 
+  const ext = IMAGE_EXT_BY_MIME[file.type];
+  if (!ext) {
+    return { ok: false, message: "Image must be a JPG, PNG, WebP, or AVIF file." };
+  }
   const supabase = await createServerSupabaseClient();
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
   const fileName = `gallery-${projectId}-${Date.now()}.${ext}`;
 
   const { error: uploadErr } = await supabase.storage
@@ -447,7 +463,10 @@ export async function updateSiteImageSlotAction(formData: FormData): Promise<Act
     if (file.size > 10 * 1024 * 1024) {
       return { ok: false, message: "Image must be 10 MB or smaller." };
     }
-    const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const ext = IMAGE_EXT_BY_MIME[file.type];
+    if (!ext) {
+      return { ok: false, message: "Image must be a JPG, PNG, WebP, or AVIF file." };
+    }
     const fileName = `${slot}-${Date.now()}.${ext}`;
     const { error: uploadErr } = await supabase.storage
       .from("site-media")
@@ -532,7 +551,10 @@ export async function upsertFundingProgramAction(formData: FormData): Promise<Ac
     if (heroFile.size > 10 * 1024 * 1024) {
       return { ok: false, message: "Hero image must be 10 MB or smaller." };
     }
-    const ext = heroFile.name.split(".").pop()?.toLowerCase() || "jpg";
+    const ext = IMAGE_EXT_BY_MIME[heroFile.type];
+    if (!ext) {
+      return { ok: false, message: "Hero image must be a JPG, PNG, WebP, or AVIF file." };
+    }
     const fileName = `hero-${Date.now()}.${ext}`;
     const { error: uploadErr } = await supabase.storage
       .from("funding-docs")
@@ -754,7 +776,10 @@ export async function upsertFundingUpdateAction(formData: FormData): Promise<Act
       if (entry.size > 10 * 1024 * 1024) {
         return { ok: false, message: "Each update photo must be 10 MB or smaller." };
       }
-      const ext = entry.name.split(".").pop()?.toLowerCase() || "jpg";
+      const ext = IMAGE_EXT_BY_MIME[entry.type];
+      if (!ext) {
+        return { ok: false, message: "Update photos must be JPG, PNG, WebP, or AVIF images." };
+      }
       const fileName = `updates/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error: uploadErr } = await supabase.storage
         .from("funding-docs")
@@ -822,6 +847,9 @@ export async function upsertFundingDocumentAction(formData: FormData): Promise<A
   if (file instanceof File && file.size > 0) {
     if (file.size > 20 * 1024 * 1024) {
       return { ok: false, message: "PDF must be 20 MB or smaller." };
+    }
+    if (file.type && file.type !== "application/pdf") {
+      return { ok: false, message: "Document must be a PDF file." };
     }
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
     const targetPath = `reports/${Date.now()}-${safeName}`;
