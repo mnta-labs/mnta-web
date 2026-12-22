@@ -78,7 +78,7 @@ export async function logLoginEvent(params: {
       getRequestMeta(),
     ]);
 
-    await supabase.from("workspace_login_logs").insert({
+    const { error } = await supabase.from("workspace_login_logs").insert({
       user_id: params.userId,
       email: params.email,
       role: params.role,
@@ -88,6 +88,9 @@ export async function logLoginEvent(params: {
       device: meta.device,
       user_agent: meta.userAgent,
     });
+    if (error) {
+      console.error("[audit] workspace_login_logs insert error:", error.message);
+    }
   } catch {
     // Non-blocking
   }
@@ -110,7 +113,7 @@ export async function logAuditEvent(params: {
       getRequestMeta(),
     ]);
 
-    await supabase.from("workspace_audit_logs").insert({
+    const { error } = await supabase.from("workspace_audit_logs").insert({
       actor_id: params.actorId,
       actor_email: params.actorEmail,
       actor_name: params.actorName,
@@ -122,6 +125,9 @@ export async function logAuditEvent(params: {
       metadata: (params.metadata ?? {}) as Json,
       ip_address: meta.ipAddress,
     });
+    if (error) {
+      console.error("[audit] workspace_audit_logs insert error:", error.message);
+    }
   } catch {
     // Non-blocking
   }
