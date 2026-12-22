@@ -222,6 +222,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      drive_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          is_starred: boolean;
+          item_type: string;
+          mime_type: string | null;
+          name: string;
+          owner_id: string | null;
+          parent_id: string | null;
+          size_bytes: number;
+          storage_path: string | null;
+          storage_provider: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          is_starred?: boolean;
+          item_type: string;
+          mime_type?: string | null;
+          name: string;
+          owner_id?: string | null;
+          parent_id?: string | null;
+          size_bytes?: number;
+          storage_path?: string | null;
+          storage_provider?: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          is_starred?: boolean;
+          item_type?: string;
+          mime_type?: string | null;
+          name?: string;
+          owner_id?: string | null;
+          parent_id?: string | null;
+          size_bytes?: number;
+          storage_path?: string | null;
+          storage_provider?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       funding_budget_items: {
         Row: {
           category: string;

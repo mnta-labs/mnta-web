@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderKanban,
+  HardDrive,
   Image as ImageIcon,
   Inbox,
   Landmark,
@@ -63,6 +64,12 @@ const WORKSPACE_NAV: NavItem[] = [
     icon: FolderKanban,
     roles: ["admin", "pm", "member"],
     exact: true,
+  },
+  {
+    href: "/admin/drive",
+    label: "Studio Drive",
+    icon: HardDrive,
+    roles: ["admin", "pm", "member"],
   },
   {
     href: "/admin",

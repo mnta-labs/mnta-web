@@ -107,3 +107,4 @@ export type WorkspaceLoginLogRow =
   Database["public"]["Tables"]["workspace_login_logs"]["Row"];
 export type WorkspaceAuditLogRow =
   Database["public"]["Tables"]["workspace_audit_logs"]["Row"];
+export type DriveItemRow = Database["public"]["Tables"]["drive_items"]["Row"];
