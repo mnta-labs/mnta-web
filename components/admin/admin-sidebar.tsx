@@ -60,6 +60,13 @@ interface NavItem {
 
 const WORKSPACE_NAV: NavItem[] = [
   {
+    href: "/admin",
+    label: "Overview",
+    icon: LayoutDashboard,
+    roles: ["admin"],
+    exact: true,
+  },
+  {
     href: "/admin/workspace",
     label: "Workspace",
     icon: FolderKanban,
@@ -77,13 +84,6 @@ const WORKSPACE_NAV: NavItem[] = [
     label: "Content Calendar",
     icon: CalendarDays,
     roles: ["admin", "pm", "member"],
-  },
-  {
-    href: "/admin",
-    label: "Overview",
-    icon: LayoutDashboard,
-    roles: ["admin"],
-    exact: true,
   },
 ];
 
