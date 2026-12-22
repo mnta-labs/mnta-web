@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   Briefcase,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -69,6 +70,12 @@ const WORKSPACE_NAV: NavItem[] = [
     href: "/admin/drive",
     label: "Studio Drive",
     icon: HardDrive,
+    roles: ["admin", "pm", "member"],
+  },
+  {
+    href: "/admin/content-calendar",
+    label: "Content Calendar",
+    icon: CalendarDays,
     roles: ["admin", "pm", "member"],
   },
   {

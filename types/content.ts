@@ -111,3 +111,5 @@ export type DriveItemRow = Database["public"]["Tables"]["drive_items"]["Row"];
 export type ProjectSprintRow = Database["public"]["Tables"]["project_sprints"]["Row"];
 export type IssueType = "task" | "epic" | "incident" | "dev_request" | "bug";
 export type IncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4";
+export type ContentCalendarItemRow =
+  Database["public"]["Tables"]["content_calendar_items"]["Row"];

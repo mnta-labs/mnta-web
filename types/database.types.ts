@@ -225,6 +225,66 @@ export type Database = {
         };
         Relationships: [];
       };
+      content_calendar_items: {
+        Row: {
+          asset_url: string | null;
+          campaign_name: string;
+          content_format: string;
+          created_at: string;
+          created_by: string | null;
+          cta_link: string | null;
+          hashtags: string;
+          hook_or_caption: string;
+          id: string;
+          pic_id: string | null;
+          platform: string;
+          project_id: string | null;
+          scheduled_date: string;
+          scheduled_time: string | null;
+          status: string;
+          title: string;
+          updated_at: string;
+        };
+        Insert: {
+          asset_url?: string | null;
+          campaign_name?: string;
+          content_format?: string;
+          created_at?: string;
+          created_by?: string | null;
+          cta_link?: string | null;
+          hashtags?: string;
+          hook_or_caption?: string;
+          id?: string;
+          pic_id?: string | null;
+          platform?: string;
+          project_id?: string | null;
+          scheduled_date: string;
+          scheduled_time?: string | null;
+          status?: string;
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          asset_url?: string | null;
+          campaign_name?: string;
+          content_format?: string;
+          created_at?: string;
+          created_by?: string | null;
+          cta_link?: string | null;
+          hashtags?: string;
+          hook_or_caption?: string;
+          id?: string;
+          pic_id?: string | null;
+          platform?: string;
+          project_id?: string | null;
+          scheduled_date?: string;
+          scheduled_time?: string | null;
+          status?: string;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       drive_items: {
         Row: {
           created_at: string;
