@@ -96,6 +96,35 @@ export async function logLoginEvent(params: {
   }
 }
 
+export async function ensureRecentLoginLogged(params: {
+  userId: string;
+  email: string;
+  role: string;
+}) {
+  try {
+    const supabase = await getAuditDbClient();
+    const twoHoursAgoIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const { data: recent } = await supabase
+      .from("workspace_login_logs")
+      .select("id")
+      .eq("user_id", params.userId)
+      .gte("created_at", twoHoursAgoIso)
+      .limit(1)
+      .maybeSingle();
+
+    if (!recent) {
+      await logLoginEvent({
+        userId: params.userId,
+        email: params.email,
+        role: params.role,
+        method: "password",
+      });
+    }
+  } catch {
+    // Non-blocking
+  }
+}
+
 export async function logAuditEvent(params: {
   actorId: string | null;
   actorEmail: string;

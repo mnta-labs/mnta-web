@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ensureRecentLoginLogged } from "@/lib/audit";
 import { requireWorkspaceUser } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
@@ -23,6 +24,11 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
       .eq("recipient_id", session.user.id)
       .order("created_at", { ascending: false })
       .limit(30),
+    ensureRecentLoginLogged({
+      userId: session.user.id,
+      email: session.email,
+      role: session.role,
+    }),
   ]);
 
   return (
