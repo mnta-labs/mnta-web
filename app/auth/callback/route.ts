@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logLoginEvent } from "@/lib/audit";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -11,8 +12,21 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createServerSupabaseClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      if (data.user) {
+        const { data: wsUser } = await supabase
+          .from("workspace_users")
+          .select("role")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+        await logLoginEvent({
+          userId: data.user.id,
+          email: data.user.email ?? "",
+          role: wsUser?.role ?? "admin",
+          method: "magic_link",
+        });
+      }
       return NextResponse.redirect(`${origin}${safeNext}`);
     }
   }

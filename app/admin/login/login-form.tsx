@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { recordLoginEventAction } from "@/app/admin/workspace-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -58,6 +59,8 @@ export function LoginForm() {
           setMessage({ type: "error", text: "This account does not have workspace access." });
           return;
         }
+
+        await recordLoginEventAction("password");
 
         if (mustChange) {
           router.push("/admin/change-password");

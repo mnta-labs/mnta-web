@@ -2,7 +2,8 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin, requirePmOrAdmin } from "@/lib/auth";
+import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
+import { logAuditEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
@@ -33,6 +34,29 @@ const IMAGE_EXT_BY_MIME: Record<string, string> = {
   "image/webp": "webp",
   "image/avif": "avif",
 };
+
+async function auditCms(
+  action: string,
+  entityType: string,
+  entityId: string | null,
+  summary: string,
+) {
+  try {
+    const session = await requireWorkspaceUser();
+    await logAuditEvent({
+      actorId: session.user.id,
+      actorEmail: session.email,
+      actorName: session.fullName,
+      actorRole: session.role,
+      action,
+      entityType,
+      entityId,
+      summary,
+    });
+  } catch {
+    // Non-blocking
+  }
+}
 
 function revalidatePublic(extraPaths: string[] = []) {
   updateTag(CACHE_TAGS.settings);
@@ -122,6 +146,12 @@ export async function upsertTeamMemberAction(formData: FormData): Promise<Action
 
   updateTag(`team-${parsed.data.slug}`);
   revalidatePublic([`/team/${parsed.data.slug}`, `/tim/${parsed.data.slug}`, "/admin/tim"]);
+  await auditCms(
+    parsed.data.id ? "team.updated" : "team.created",
+    "team_member",
+    parsed.data.id ?? parsed.data.slug,
+    `${parsed.data.id ? "Updated" : "Created"} team member "${parsed.data.name}"`,
+  );
   return { ok: true, message: "Team member saved." };
 }
 
@@ -131,6 +161,7 @@ export async function deleteTeamMemberAction(id: string): Promise<ActionResult> 
   const { error } = await supabase.from("team_members").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
   revalidatePublic(["/admin/tim"]);
+  await auditCms("team.deleted", "team_member", id, `Deleted team member ${id}`);
   return { ok: true, message: "Team member deleted." };
 }
 
@@ -246,6 +277,12 @@ export async function upsertProjectAction(formData: FormData): Promise<ActionRes
 
   updateTag(`project-${parsed.data.slug}`);
   revalidatePublic([`/project/${parsed.data.slug}`, "/admin/project"]);
+  await auditCms(
+    parsed.data.id ? "project.updated" : "project.created",
+    "project",
+    projectId,
+    `${parsed.data.id ? "Updated" : "Created"} project "${parsed.data.title}"`,
+  );
   return { ok: true, message: "Project saved." };
 }
 
@@ -329,6 +366,7 @@ export async function deleteProjectAction(id: string): Promise<ActionResult> {
   const { error } = await supabase.from("projects").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
   revalidatePublic(["/admin/project"]);
+  await auditCms("project.deleted", "project", id, `Deleted project ${id}`);
   return { ok: true, message: "Project deleted." };
 }
 
@@ -412,6 +450,7 @@ export async function updateSiteSettingAction(
   if (error) return { ok: false, message: error.message };
 
   revalidatePublic(["/admin/pengaturan"]);
+  await auditCms("settings.updated", "site_settings", key, `Updated site settings "${key}"`);
   return { ok: true, message: `${key} settings saved.` };
 }
 
@@ -496,6 +535,7 @@ export async function updateSiteImageSlotAction(formData: FormData): Promise<Act
   if (error) return { ok: false, message: error.message };
 
   revalidatePublic(["/admin/images"]);
+  await auditCms("images.updated", "site_settings", slot, `Updated site image slot "${slot}"`);
   return { ok: true, message: "Site image updated." };
 }
 
@@ -606,6 +646,12 @@ export async function upsertFundingProgramAction(formData: FormData): Promise<Ac
   }
 
   revalidateFunding();
+  await auditCms(
+    id ? "funding.program_updated" : "funding.program_created",
+    "funding_program",
+    id ?? null,
+    `${id ? "Updated" : "Created"} funding program "${parsed.data.program_name}"`,
+  );
   return { ok: true, message: "Funding program saved." };
 }
 
@@ -646,6 +692,12 @@ export async function upsertFundingBudgetItemAction(formData: FormData): Promise
   }
 
   revalidateFunding();
+  await auditCms(
+    id ? "funding.budget_updated" : "funding.budget_created",
+    "funding_budget_item",
+    id ?? null,
+    `${id ? "Updated" : "Created"} budget item "${parsed.data.category}"`,
+  );
   return { ok: true, message: "Budget item saved." };
 }
 
@@ -823,6 +875,12 @@ export async function upsertFundingUpdateAction(formData: FormData): Promise<Act
   }
 
   revalidateFunding();
+  await auditCms(
+    id ? "funding.update_edited" : "funding.update_published",
+    "funding_update",
+    id ?? null,
+    `${id ? "Edited" : "Published"} funding update "${parsed.data.title}"`,
+  );
   return { ok: true, message: "Progress update saved." };
 }
 
@@ -895,6 +953,12 @@ export async function upsertFundingDocumentAction(formData: FormData): Promise<A
   }
 
   revalidateFunding();
+  await auditCms(
+    id ? "funding.doc_updated" : "funding.doc_uploaded",
+    "funding_document",
+    id ?? null,
+    `${id ? "Updated" : "Uploaded"} funding document "${parsed.data.title}"`,
+  );
   return { ok: true, message: "Document saved." };
 }
 

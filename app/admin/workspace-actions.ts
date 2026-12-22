@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
+import { logAuditEvent, logLoginEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
 import { sendResendWorkspaceInvite } from "@/lib/email";
 import { getSiteUrl } from "@/lib/env";
@@ -11,6 +12,18 @@ import { teamMemberSchema } from "@/lib/validations/schemas";
 import { createServerSupabaseClient, createServiceSupabaseClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/app/admin/actions";
 import type { IssuePriority, IssueState, WorkspaceRole } from "@/types/content";
+
+export async function recordLoginEventAction(
+  method: "password" | "magic_link" = "password",
+): Promise<void> {
+  const session = await requireWorkspaceUser({ allowPasswordChangePage: true });
+  await logLoginEvent({
+    userId: session.user.id,
+    email: session.email,
+    role: session.role,
+    method,
+  });
+}
 
 // -----------------------------------------------------------------------------
 // ACCOUNTS & ROLES (ADMIN ONLY)
@@ -175,6 +188,17 @@ export async function createWorkspaceAccountAction(formData: FormData): Promise<
   }
 
   revalidatePath("/admin/accounts");
+  const adminSession = await requireWorkspaceUser();
+  await logAuditEvent({
+    actorId: adminSession.user.id,
+    actorEmail: adminSession.email,
+    actorName: adminSession.fullName,
+    actorRole: adminSession.role,
+    action: "account.created",
+    entityType: "workspace_user",
+    entityId: targetUserId,
+    summary: `Created ${parsed.data.role.toUpperCase()} account for ${parsed.data.email}`,
+  });
   return {
     ok: true,
     message: `Account created for ${parsed.data.email}.${emailNote}`,
@@ -251,6 +275,17 @@ export async function updateWorkspaceAccountAction(
   }
 
   revalidatePath("/admin/accounts");
+  const adminSession = await requireWorkspaceUser();
+  await logAuditEvent({
+    actorId: adminSession.user.id,
+    actorEmail: adminSession.email,
+    actorName: adminSession.fullName,
+    actorRole: adminSession.role,
+    action: "account.updated",
+    entityType: "workspace_user",
+    entityId: userId,
+    summary: `Updated account role=${role}, active=${String(isActive)}`,
+  });
   return { ok: true, message: "Account updated." };
 }
 
@@ -284,6 +319,17 @@ export async function resetWorkspacePasswordAction(
     .eq("user_id", userId);
 
   revalidatePath("/admin/accounts");
+  const adminSession = await requireWorkspaceUser();
+  await logAuditEvent({
+    actorId: adminSession.user.id,
+    actorEmail: adminSession.email,
+    actorName: adminSession.fullName,
+    actorRole: adminSession.role,
+    action: "account.password_reset",
+    entityType: "workspace_user",
+    entityId: userId,
+    summary: `Reset temporary password for user ${userId}`,
+  });
   return {
     ok: true,
     message: "Temporary password reset. User will be forced to change it on next sign-in.",
@@ -492,6 +538,16 @@ export async function upsertProjectIssueAction(
 
   revalidatePath(linkUrl);
   revalidatePath("/admin/workspace");
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: parsed.data.id ? "issue.updated" : "issue.created",
+    entityType: "project_issue",
+    entityId: parsed.data.id ?? parsed.data.project_id,
+    summary: `${parsed.data.id ? "Updated" : "Created"} issue "${parsed.data.title}" (${parsed.data.state}) in ${payload.project_slug}`,
+  });
   return { ok: true, message: parsed.data.id ? "Issue updated." : "Issue created." };
 }
 
@@ -526,6 +582,16 @@ export async function updateIssueStateAction(
 
   revalidatePath(`/admin/workspace/${projectSlug}`);
   revalidatePath("/admin/workspace");
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: "issue.state_changed",
+    entityType: "project_issue",
+    entityId: issueId,
+    summary: `Moved "${issue?.title ?? issueId}" to ${state} in ${projectSlug}`,
+  });
   return { ok: true, message: "State updated." };
 }
 
@@ -533,10 +599,20 @@ export async function deleteProjectIssueAction(
   issueId: string,
   projectSlug: string,
 ): Promise<ActionResult> {
-  await requireWorkspaceUser();
+  const session = await requireWorkspaceUser();
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("project_issues").delete().eq("id", issueId);
   if (error) return { ok: false, message: error.message };
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: "issue.deleted",
+    entityType: "project_issue",
+    entityId: issueId,
+    summary: `Deleted issue ${issueId} from ${projectSlug}`,
+  });
   revalidatePath(`/admin/workspace/${projectSlug}`);
   revalidatePath("/admin/workspace");
   return { ok: true, message: "Issue deleted." };
@@ -809,6 +885,16 @@ export async function createProjectDocumentAction(payload: {
   if (error) return { ok: false, message: error.message };
 
   revalidatePath(`/admin/workspace/${payload.project_slug}`);
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: "document.added",
+    entityType: "project_document",
+    entityId: parsed.data.project_id,
+    summary: `Added document "${parsed.data.title}" (${parsed.data.storage_provider}) to ${payload.project_slug}`,
+  });
   return { ok: true, message: "Document saved to project vault." };
 }
 
@@ -816,11 +902,21 @@ export async function deleteProjectDocumentAction(
   id: string,
   projectSlug: string,
 ): Promise<ActionResult> {
-  await requireWorkspaceUser();
+  const session = await requireWorkspaceUser();
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.from("project_documents").delete().eq("id", id);
   if (error) return { ok: false, message: error.message };
 
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: "document.deleted",
+    entityType: "project_document",
+    entityId: id,
+    summary: `Deleted document ${id} from ${projectSlug}`,
+  });
   revalidatePath(`/admin/workspace/${projectSlug}`);
   return { ok: true, message: "Document removed." };
 }
@@ -1012,5 +1108,15 @@ export async function saveProjectWhiteboardAction(
   if (error) return { ok: false, message: error.message };
 
   revalidatePath(`/admin/workspace/${projectSlug}`);
+  await logAuditEvent({
+    actorId: session.user.id,
+    actorEmail: session.email,
+    actorName: session.fullName,
+    actorRole: session.role,
+    action: "whiteboard.saved",
+    entityType: "project_whiteboard",
+    entityId: projectId,
+    summary: `Saved whiteboard (${strokes.length} strokes) in ${projectSlug}`,
+  });
   return { ok: true, message: "Whiteboard saved." };
 }

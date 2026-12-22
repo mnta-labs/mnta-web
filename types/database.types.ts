@@ -481,6 +481,90 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_audit_logs: {
+        Row: {
+          action: string;
+          actor_email: string;
+          actor_id: string | null;
+          actor_name: string;
+          actor_role: string;
+          created_at: string;
+          entity_id: string | null;
+          entity_type: string;
+          id: string;
+          ip_address: string;
+          metadata: Json;
+          summary: string;
+        };
+        Insert: {
+          action: string;
+          actor_email?: string;
+          actor_id?: string | null;
+          actor_name?: string;
+          actor_role?: string;
+          created_at?: string;
+          entity_id?: string | null;
+          entity_type: string;
+          id?: string;
+          ip_address?: string;
+          metadata?: Json;
+          summary: string;
+        };
+        Update: {
+          action?: string;
+          actor_email?: string;
+          actor_id?: string | null;
+          actor_name?: string;
+          actor_role?: string;
+          created_at?: string;
+          entity_id?: string | null;
+          entity_type?: string;
+          id?: string;
+          ip_address?: string;
+          metadata?: Json;
+          summary?: string;
+        };
+        Relationships: [];
+      };
+      workspace_login_logs: {
+        Row: {
+          created_at: string;
+          device: string;
+          email: string;
+          id: string;
+          ip_address: string;
+          location: string;
+          login_method: string;
+          role: string;
+          user_agent: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          device?: string;
+          email: string;
+          id?: string;
+          ip_address?: string;
+          location?: string;
+          login_method?: string;
+          role?: string;
+          user_agent?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          device?: string;
+          email?: string;
+          id?: string;
+          ip_address?: string;
+          location?: string;
+          login_method?: string;
+          role?: string;
+          user_agent?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       workspace_notifications: {
         Row: {
           actor_id: string | null;

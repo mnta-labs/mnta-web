@@ -103,3 +103,7 @@ export type ProjectDocumentRow = Database["public"]["Tables"]["project_documents
 export type ProjectMessageRow = Database["public"]["Tables"]["project_messages"]["Row"];
 export type WorkspaceNotificationRow =
   Database["public"]["Tables"]["workspace_notifications"]["Row"];
+export type WorkspaceLoginLogRow =
+  Database["public"]["Tables"]["workspace_login_logs"]["Row"];
+export type WorkspaceAuditLogRow =
+  Database["public"]["Tables"]["workspace_audit_logs"]["Row"];

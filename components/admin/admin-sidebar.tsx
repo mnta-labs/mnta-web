@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
   Briefcase,
   ChevronLeft,
   ChevronRight,
@@ -92,6 +93,12 @@ const ADMIN_CMS_NAV: NavItem[] = [
     href: "/admin/accounts",
     label: "Accounts & Roles",
     icon: ShieldCheck,
+    roles: ["admin"],
+  },
+  {
+    href: "/admin/security",
+    label: "Security & Logs",
+    icon: Activity,
     roles: ["admin"],
   },
   {
