@@ -1,7 +1,15 @@
 import "server-only";
 import { headers } from "next/headers";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, createServiceSupabaseClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
+
+async function getAuditDbClient() {
+  try {
+    return createServiceSupabaseClient();
+  } catch {
+    return createServerSupabaseClient();
+  }
+}
 
 function parseDeviceFromUa(ua: string): string {
   if (!ua) return "Unknown device";
@@ -66,7 +74,7 @@ export async function logLoginEvent(params: {
 }) {
   try {
     const [supabase, meta] = await Promise.all([
-      createServerSupabaseClient(),
+      getAuditDbClient(),
       getRequestMeta(),
     ]);
 
@@ -98,7 +106,7 @@ export async function logAuditEvent(params: {
 }) {
   try {
     const [supabase, meta] = await Promise.all([
-      createServerSupabaseClient(),
+      getAuditDbClient(),
       getRequestMeta(),
     ]);
 

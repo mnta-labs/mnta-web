@@ -2,7 +2,7 @@
 
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
-import { requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
+import { getWorkspaceSession, requireAdmin, requirePmOrAdmin, requireWorkspaceUser } from "@/lib/auth";
 import { logAuditEvent, logLoginEvent } from "@/lib/audit";
 import { CACHE_TAGS } from "@/lib/data/public";
 import { sendResendWorkspaceInvite } from "@/lib/email";
@@ -16,7 +16,8 @@ import type { IssuePriority, IssueState, WorkspaceRole } from "@/types/content";
 export async function recordLoginEventAction(
   method: "password" | "magic_link" = "password",
 ): Promise<void> {
-  const session = await requireWorkspaceUser({ allowPasswordChangePage: true });
+  const session = await getWorkspaceSession();
+  if (!session) return;
   await logLoginEvent({
     userId: session.user.id,
     email: session.email,

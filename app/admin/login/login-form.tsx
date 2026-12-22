@@ -22,11 +22,15 @@ export function LoginForm() {
 
     try {
       const supabase = createBrowserSupabaseClient();
+      const cleanEmail = email.trim();
 
       if (mode === "password") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
         if (error) {
-          setMessage({ type: "error", text: "Invalid email or password." });
+          setMessage({ type: "error", text: error.message || "Invalid email or password." });
           return;
         }
         const { data: userData } = await supabase.auth.getUser();
@@ -60,7 +64,11 @@ export function LoginForm() {
           return;
         }
 
-        await recordLoginEventAction("password");
+        try {
+          await recordLoginEventAction("password");
+        } catch {
+          // Never block sign-in if login logging fails
+        }
 
         if (mustChange) {
           router.push("/admin/change-password");
@@ -73,7 +81,7 @@ export function LoginForm() {
       } else {
         const redirectTo = `${window.location.origin}/auth/callback?next=/admin`;
         const { error } = await supabase.auth.signInWithOtp({
-          email,
+          email: cleanEmail,
           options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
         });
         if (error) {
