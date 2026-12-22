@@ -193,7 +193,7 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
       <section className="border-t border-[var(--border)] bg-[var(--bg-subtle)] py-16 sm:py-24">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-6">
+            <div className="lg:col-span-5">
               <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
                 Overall Project Completion
               </p>
@@ -223,12 +223,12 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
               </div>
             </div>
 
-            <div className="grid gap-6 border-t border-[var(--border)] pt-6 sm:grid-cols-3 lg:col-span-6 lg:border-t-0 lg:pt-0">
+            <div className="grid gap-6 border-t border-[var(--border)] pt-6 sm:grid-cols-3 lg:col-span-7 lg:border-t-0 lg:pt-0">
               <div>
                 <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
                   Total Budget
                 </p>
-                <p className="mt-2 text-lg font-medium tabular-nums sm:text-xl">
+                <p className="mt-2 whitespace-nowrap text-base font-medium tabular-nums sm:text-lg">
                   {formatIdr(totalBudgetIdr)}
                 </p>
               </div>
@@ -236,7 +236,7 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                 <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
                   Used ({budgetUsedPct}%)
                 </p>
-                <p className="mt-2 text-lg font-medium tabular-nums sm:text-xl">
+                <p className="mt-2 whitespace-nowrap text-base font-medium tabular-nums sm:text-lg">
                   {formatIdr(totalUsedIdr)}
                 </p>
               </div>
@@ -244,7 +244,7 @@ export function FundingView({ funding, contactEmail, fallbackHeroUrl }: FundingV
                 <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
                   Remaining
                 </p>
-                <p className="mt-2 text-lg font-medium tabular-nums text-[var(--fg-muted)] sm:text-xl">
+                <p className="mt-2 whitespace-nowrap text-base font-medium tabular-nums text-[var(--fg-muted)] sm:text-lg">
                   {formatIdr(remainingIdr)}
                 </p>
               </div>
