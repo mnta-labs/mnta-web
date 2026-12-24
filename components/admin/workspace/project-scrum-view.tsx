@@ -122,10 +122,10 @@ export function ProjectScrumView({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => onCreateTypedIssue(type, activeSprint?.id ?? null)}
+            onClick={() => onCreateTypedIssue(type, type === "epic" ? null : (activeSprint?.id ?? null))}
           >
             <Plus className="mr-1 h-3 w-3" />
-            New
+            {type === "epic" ? "New Epic" : "New"}
           </Button>
         </div>
 
@@ -133,29 +133,37 @@ export function ProjectScrumView({
           {items.length === 0 ? (
             <p className="py-4 text-center text-xs text-[var(--fg-muted)]">No items yet.</p>
           ) : (
-            items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onOpenIssue(item)}
-                className="flex w-full items-center justify-between gap-2 py-2 text-left text-xs hover:underline cursor-pointer"
-              >
-                <span className="truncate">
-                  <span className="mr-1.5 font-mono text-[10px] text-[var(--fg-muted)]">
-                    {projectKey}-{item.sequence_id}
-                  </span>
-                  {item.severity && (
-                    <span className="mr-1.5 rounded-[2px] border border-red-500/60 bg-red-500/10 px-1 py-0.2 font-mono text-[9px] uppercase text-red-600 dark:text-red-400">
-                      {item.severity}
+            items.map((item) => {
+              const children =
+                type === "epic" ? issues.filter((c) => c.parent_id === item.id) : [];
+              const doneChildren = children.filter((c) => c.state === "done").length;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenIssue(item)}
+                  className="flex w-full items-center justify-between gap-2 py-2 text-left text-xs hover:underline cursor-pointer"
+                >
+                  <span className="truncate">
+                    <span className="mr-1.5 font-mono text-[10px] text-[var(--fg-muted)]">
+                      {projectKey}-{item.sequence_id}
                     </span>
-                  )}
-                  {item.title}
-                </span>
-                <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--fg-muted)]">
-                  {item.state.replace("_", " ")}
-                </span>
-              </button>
-            ))
+                    {item.severity && (
+                      <span className="mr-1.5 rounded-[2px] border border-red-500/60 bg-red-500/10 px-1 py-0.2 font-mono text-[9px] uppercase text-red-600 dark:text-red-400">
+                        {item.severity}
+                      </span>
+                    )}
+                    {item.title}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] uppercase text-[var(--fg-muted)]">
+                    {type === "epic" && children.length > 0
+                      ? `${doneChildren}/${children.length} · `
+                      : ""}
+                    {item.state.replace("_", " ")}
+                  </span>
+                </button>
+              );
+            })
           )}
         </div>
       </div>

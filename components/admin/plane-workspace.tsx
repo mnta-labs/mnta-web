@@ -403,7 +403,7 @@ function openNewIssueModal(
   setFormEstimateMinutes(0);
   setFormParentId(defaultParentId ?? "");
   setFormReleaseId("");
-  setFormSprintId(defaultSprintId ?? "");
+  setFormSprintId(defaultType === "epic" ? "" : (defaultSprintId ?? ""));
   setFormGithubUrl("");
   setFormAssignees([]);
   setFormMilestone("");
@@ -923,7 +923,9 @@ return (
     {tab === "board" && (
       <div className="flex gap-4 overflow-x-auto pb-4">
         {ISSUE_STATES.map((col) => {
-          const colIssues = filteredIssues.filter((i) => i.state === col.id);
+          const colIssues = filteredIssues.filter(
+            (i) => i.state === col.id && (typeFilter === "epic" || i.issue_type !== "epic"),
+          );
           const ColIcon = col.icon;
           const isDropTarget = dragOverState === col.id;
           return (
@@ -2064,8 +2066,10 @@ return (
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
             <span className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
               {editingIssue
-                ? `${projectKey}-${editingIssue.sequence_id}`
-                : `New Issue in ${projectKey}`}
+                ? `${formIssueType === "epic" ? "EPIC · " : ""}${projectKey}-${editingIssue.sequence_id}`
+                : formIssueType === "epic"
+                  ? `New Epic in ${projectKey}`
+                  : `New Issue in ${projectKey}`}
             </span>
             <button
               type="button"
@@ -2078,12 +2082,18 @@ return (
 
           <form onSubmit={handleSaveIssue} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium">Title</label>
+              <label className="block text-xs font-medium">
+                {formIssueType === "epic" ? "Epic Name" : "Title"}
+              </label>
               <Input
                 required
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
-                placeholder="Issue title"
+                placeholder={
+                  formIssueType === "epic"
+                    ? "Epic / Top-level initiative title"
+                    : "Issue title"
+                }
                 className="mt-1.5"
               />
             </div>
@@ -2157,21 +2167,23 @@ return (
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium">Scrum Sprint</label>
-                <select
-                  value={formSprintId}
-                  onChange={(e) => setFormSprintId(e.target.value)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="">— Backlog / No Sprint —</option>
-                  {initialSprints.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.name} ({sp.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {formIssueType !== "epic" && (
+                <div>
+                  <label className="block text-xs font-medium">Scrum Sprint</label>
+                  <select
+                    value={formSprintId}
+                    onChange={(e) => setFormSprintId(e.target.value)}
+                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                  >
+                    <option value="">— Backlog / No Sprint —</option>
+                    {initialSprints.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.name} ({sp.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium">Priority</label>
@@ -2276,23 +2288,25 @@ return (
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium">Parent / Epic</label>
-                <select
-                  value={formParentId}
-                  onChange={(e) => setFormParentId(e.target.value)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="">— None —</option>
-                  {effectiveIssues
-                    .filter((i) => i.id !== editingIssue?.id)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {projectKey}-{i.sequence_id}: {i.title}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {formIssueType !== "epic" && (
+                <div>
+                  <label className="block text-xs font-medium">Parent / Epic</label>
+                  <select
+                    value={formParentId}
+                    onChange={(e) => setFormParentId(e.target.value)}
+                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
+                  >
+                    <option value="">— None —</option>
+                    {effectiveIssues
+                      .filter((i) => i.id !== editingIssue?.id)
+                      .map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {projectKey}-{i.sequence_id}: {i.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium">Release / Fix Version</label>
@@ -2349,7 +2363,15 @@ return (
                 <div />
               )}
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : editingIssue ? "Save Issue" : "Create Issue"}
+                {isPending
+                  ? "Saving..."
+                  : editingIssue
+                    ? formIssueType === "epic"
+                      ? "Save Epic"
+                      : "Save Issue"
+                    : formIssueType === "epic"
+                      ? "Create Epic"
+                      : "Create Issue"}
               </Button>
             </div>
           </form>
