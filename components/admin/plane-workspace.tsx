@@ -15,6 +15,7 @@ import {
   GitBranch,
   GripVertical,
   Landmark,
+  Layers,
   LayoutGrid,
   Link2,
   List,
@@ -35,6 +36,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { IssueJiraPanels } from "@/components/admin/workspace/issue-jira-panels";
+import {
+  EPIC_COLOR_PALETTE,
+  getEpicColorKey,
+  ProjectEpicsView,
+} from "@/components/admin/workspace/project-epics-view";
 import { ProjectCalendarView } from "@/components/admin/workspace/project-calendar-view";
 import { ProjectGanttView } from "@/components/admin/workspace/project-gantt-view";
 import { ProjectGithubView } from "@/components/admin/workspace/project-github-view";
@@ -127,6 +133,7 @@ type WorkspaceTab =
   | "board"
   | "list"
   | "table"
+  | "epics"
   | "scrum"
   | "reports"
   | "releases"
@@ -218,6 +225,7 @@ export function PlaneWorkspace({
   const [priorityFilter, setPriorityFilter] = useState<IssuePriority | "all">("all");
   const [typeFilter, setTypeFilter] = useState<IssueType | "all">("all");
   const [sprintFilter, setSprintFilter] = useState<string>("all");
+  const [epicFilter, setEpicFilter] = useState<string>("all");
   const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
   const [swimlaneMode, setSwimlaneMode] = useState<"none" | "priority">("none");
   const [selectedIssueIds, setSelectedIssueIds] = useState<string[]>([]);
@@ -356,12 +364,26 @@ const effectiveIssues = useMemo(() => {
   });
 }, [initialIssues, optimisticStates]);
 
+const epicList = useMemo(
+  () => effectiveIssues.filter((i) => i.issue_type === "epic"),
+  [effectiveIssues],
+);
+
+const epicMap = useMemo(() => {
+  const m = new Map<string, ProjectIssueRow>();
+  for (const e of epicList) m.set(e.id, e);
+  return m;
+}, [epicList]);
+
 const filteredIssues = useMemo(() => {
   return effectiveIssues.filter((issue) => {
     if (stateFilter !== "all" && issue.state !== stateFilter) return false;
     if (priorityFilter !== "all" && issue.priority !== priorityFilter) return false;
     if (typeFilter !== "all" && issue.issue_type !== typeFilter) return false;
     if (sprintFilter !== "all" && issue.sprint_id !== sprintFilter) return false;
+    if (epicFilter !== "all" && issue.parent_id !== epicFilter && issue.id !== epicFilter) {
+      return false;
+    }
     if (assigneeFilter !== "all") {
       const ids =
         issue.assignee_ids && issue.assignee_ids.length > 0
@@ -384,7 +406,7 @@ const filteredIssues = useMemo(() => {
     }
     return true;
   });
-}, [effectiveIssues, stateFilter, priorityFilter, typeFilter, sprintFilter, assigneeFilter, search, projectKey]);
+}, [effectiveIssues, stateFilter, priorityFilter, typeFilter, sprintFilter, epicFilter, assigneeFilter, search, projectKey]);
 
 function openNewIssueModal(
   defaultState: IssueState = "todo",
@@ -746,6 +768,7 @@ return (
           { id: "board" as const, label: "Board", icon: LayoutGrid },
           { id: "list" as const, label: "List", icon: List },
           { id: "table" as const, label: "Table", icon: Table2 },
+          { id: "epics" as const, label: `Epics (${epicList.length})`, icon: Layers },
           { id: "scrum" as const, label: `Scrum (${initialSprints.length})`, icon: Rocket },
           { id: "reports" as const, label: "Reports", icon: TrendingDown },
           { id: "releases" as const, label: `Releases (${initialReleases.length})`, icon: Package },
@@ -828,6 +851,20 @@ return (
               {initialSprints.map((sp) => (
                 <option key={sp.id} value={sp.id}>
                   {sp.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {epicList.length > 0 && (
+            <select
+              value={epicFilter}
+              onChange={(e) => setEpicFilter(e.target.value)}
+              className="h-8 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2 text-xs"
+            >
+              <option value="all">All Epics</option>
+              {epicList.map((ep) => (
+                <option key={ep.id} value={ep.id}>
+                  {ep.title}
                 </option>
               ))}
             </select>
@@ -1070,6 +1107,24 @@ return (
                         {issue.title}
                       </button>
 
+                      {(() => {
+                        const parentEpic = issue.parent_id ? epicMap.get(issue.parent_id) : null;
+                        if (!parentEpic) return null;
+                        const palette =
+                          EPIC_COLOR_PALETTE[getEpicColorKey(parentEpic)] ??
+                          EPIC_COLOR_PALETTE.violet!;
+                        return (
+                          <div
+                            className={cn(
+                              "inline-flex max-w-full items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-medium",
+                              palette.badge,
+                            )}
+                          >
+                            <span className="truncate">{parentEpic.title}</span>
+                          </div>
+                        );
+                      })()}
+
                       {milestone && (
                         <div className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
                           <Milestone className="h-2.5 w-2.5 shrink-0" />
@@ -1262,6 +1317,23 @@ return (
                     >
                       {issue.title}
                     </button>
+                    {(() => {
+                      const parentEpic = issue.parent_id ? epicMap.get(issue.parent_id) : null;
+                      if (!parentEpic) return null;
+                      const palette =
+                        EPIC_COLOR_PALETTE[getEpicColorKey(parentEpic)] ??
+                        EPIC_COLOR_PALETTE.violet!;
+                      return (
+                        <span
+                          className={cn(
+                            "hidden shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-medium sm:inline",
+                            palette.badge,
+                          )}
+                        >
+                          {parentEpic.title}
+                        </span>
+                      );
+                    })()}
                     {milestone && (
                       <span className="hidden rounded-[2px] border border-emerald-500/40 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400 sm:inline">
                         {milestone.title}
@@ -1351,6 +1423,26 @@ return (
       />
     )}
 
+    {/* TAB 2E-2: JIRA-STYLE EPICS */}
+    {tab === "epics" && (
+      <ProjectEpicsView
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectKey={projectKey}
+        issues={effectiveIssues}
+        workspaceUsers={workspaceUsers}
+        boardConfig={boardConfig}
+        isPmOrAdmin={isPmOrAdmin}
+        onOpenIssue={openEditIssueModal}
+        onAddChildIssue={(epicId) => openNewIssueModal("todo", "task", null, epicId)}
+        onFilterBoardByEpic={(epicId) => {
+          setEpicFilter(epicId);
+          setTab("board");
+        }}
+        onFeedback={setFeedback}
+      />
+    )}
+
     {/* TAB 2F: SCRUM & PLANNING */}
     {tab === "scrum" && (
       <ProjectScrumView
@@ -1361,7 +1453,13 @@ return (
         sprints={initialSprints}
         isPmOrAdmin={isPmOrAdmin}
         onOpenIssue={openEditIssueModal}
-        onCreateTypedIssue={(t, sId) => openNewIssueModal("todo", t, sId)}
+        onCreateTypedIssue={(t, sId) => {
+          if (t === "epic") {
+            setTab("epics");
+          } else {
+            openNewIssueModal("todo", t, sId);
+          }
+        }}
         onFeedback={setFeedback}
       />
     )}
