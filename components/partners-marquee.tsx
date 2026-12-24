@@ -1,31 +1,23 @@
 import type { PartnerItem } from "@/types/content";
 
-function getInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
-function PartnerChip({ partner }: { partner: PartnerItem }) {
+function PartnerMark({ partner }: { partner: PartnerItem }) {
   return (
-    <div className="flex shrink-0 items-center gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-5 py-3">
+    <div className="group flex shrink-0 items-center gap-3.5 px-2 py-1 opacity-75 transition-opacity duration-300 hover:opacity-100">
       {partner.logo_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={partner.logo_url}
           alt={partner.name}
           loading="lazy"
-          className="h-8 w-auto max-w-[110px] object-contain"
+          className="h-10 w-auto max-w-[130px] object-contain grayscale transition-all duration-300 group-hover:grayscale-0"
         />
       ) : (
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg)] font-mono text-[10px] font-semibold tracking-wider text-[var(--fg)]">
-          {getInitials(partner.name)}
-        </span>
+        <span
+          aria-hidden
+          className="h-2 w-2 shrink-0 rotate-45 bg-[var(--brand-mark)] opacity-80 transition-transform duration-300 group-hover:scale-125"
+        />
       )}
-      <span className="whitespace-nowrap text-xs font-medium tracking-tight text-[var(--fg)] sm:text-sm">
+      <span className="whitespace-nowrap text-sm font-medium tracking-tight text-[var(--fg)] sm:text-base">
         {partner.name}
       </span>
     </div>
@@ -38,38 +30,43 @@ export function PartnersMarquee({ partners }: { partners: PartnerItem[] }) {
   return (
     <section
       aria-label="Partners and collaborators"
-      className="border-t border-[var(--border)] bg-[var(--bg)] py-10 sm:py-12"
+      className="border-t border-[var(--border)] bg-[var(--bg-subtle)] py-14 sm:py-20"
     >
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
-            Partners &amp; Collaborators
-          </p>
-          <p className="font-mono text-[11px] text-[var(--fg-muted)]">
-            Institutions, ministries, &amp; studios we&apos;ve worked with
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-widest text-[var(--fg-muted)]">
+              Collaborations &amp; Support
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+              Partners &amp; Institutions
+            </h2>
+          </div>
+          <p className="font-mono text-xs text-[var(--fg-muted)]">
+            Ministries, schools, &amp; studios we&apos;ve built with.
           </p>
         </div>
       </div>
 
-      <div className="mnta-marquee-wrap relative mt-5 overflow-hidden">
+      <div className="mnta-marquee-wrap relative mt-10 overflow-hidden">
         <div
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-[var(--bg)] to-transparent sm:w-24"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-[var(--bg-subtle)] to-transparent sm:w-32"
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-[var(--bg)] to-transparent sm:w-24"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-[var(--bg-subtle)] to-transparent sm:w-32"
           aria-hidden
         />
 
-        <div className="mnta-marquee-track gap-4 px-2">
-          <div className="flex shrink-0 items-center gap-4">
+        <div className="mnta-marquee-track gap-12 px-6 sm:gap-16">
+          <div className="flex shrink-0 items-center gap-12 sm:gap-16">
             {partners.map((partner) => (
-              <PartnerChip key={`a-${partner.id}`} partner={partner} />
+              <PartnerMark key={`a-${partner.id}`} partner={partner} />
             ))}
           </div>
-          <div className="flex shrink-0 items-center gap-4" aria-hidden="true">
+          <div className="flex shrink-0 items-center gap-12 sm:gap-16" aria-hidden="true">
             {partners.map((partner) => (
-              <PartnerChip key={`b-${partner.id}`} partner={partner} />
+              <PartnerMark key={`b-${partner.id}`} partner={partner} />
             ))}
           </div>
         </div>

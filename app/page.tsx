@@ -66,8 +66,6 @@ export default async function HomePage() {
           imageAlt={settings.images.hero_alt}
         />
 
-        <PartnersMarquee partners={settings.partners} />
-
         <AboutSection
           foundedYear={settings.about.founded_year}
           yearsActive={yearsActive}
@@ -92,6 +90,8 @@ export default async function HomePage() {
         <ProjectsSection projects={projects} />
 
         <TeamSection team={team} />
+
+        <PartnersMarquee partners={settings.partners} />
 
         <ContactSection contact={settings.contact} social={settings.social} />
       </main>
