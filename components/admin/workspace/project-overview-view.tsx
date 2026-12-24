@@ -1,7 +1,8 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock, Landmark, Milestone, Users } from "lucide-react";
-import { formatDateEn, formatIdr } from "@/lib/utils";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Clock, Landmark, Milestone, Users, X } from "lucide-react";
+import { cn, formatDateEn, formatIdr } from "@/lib/utils";
 import type {
   FundingMilestoneRow,
   FundingProgramRow,
@@ -91,6 +92,19 @@ export function ProjectOverviewView({
       i.state !== "cancelled",
   ).length;
 
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [hoveredUserId, setHoveredUserId] = useState<string | null>(null);
+
+  const selectedMemberRow = selectedUserId
+    ? workloadRows.find((r) => r.user.user_id === selectedUserId) ?? null
+    : null;
+  const selectedMemberIssues = selectedUserId
+    ? issues.filter((i) => {
+        const ids = i.assignee_ids?.length ? i.assignee_ids : i.assignee_id ? [i.assignee_id] : [];
+        return ids.includes(selectedUserId) && i.state !== "cancelled";
+      })
+    : [];
+
   const upcomingMilestones = [...milestones]
     .filter((m) => m.status !== "completed")
     .sort((a, b) => a.target_date.localeCompare(b.target_date));
@@ -152,72 +166,177 @@ export function ProjectOverviewView({
 
       {/* Team Workload + State Breakdown */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Team Workload */}
+        {/* Team Workload (Interactive Circular Donut Charts) */}
         <div className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--brand-mark)]" />
               <h2 className="text-sm font-semibold">Team Workload</h2>
             </div>
-            <span className="font-mono text-[11px] text-[var(--fg-muted)]">
-              {unassignedCount} unassigned open
-            </span>
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-[var(--fg-muted)]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" /> Done
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-amber-500" /> Active
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[var(--fg-muted)]/40" /> Queued
+              </span>
+              <span>· {unassignedCount} unassigned</span>
+            </div>
           </div>
 
-          <div className="space-y-3.5">
+          <div className="grid gap-3 sm:grid-cols-2">
             {workloadRows.map(({ user, total: userTotal, done, active, todo, overdue }) => {
-              const donePct = userTotal > 0 ? (done / userTotal) * 100 : 0;
-              const activePct = userTotal > 0 ? (active / userTotal) * 100 : 0;
-              const todoPct = userTotal > 0 ? (todo / userTotal) * 100 : 0;
+              const radius = 26;
+              const circumference = 2 * Math.PI * radius;
+              const doneLen = userTotal > 0 ? (done / userTotal) * circumference : 0;
+              const activeLen = userTotal > 0 ? (active / userTotal) * circumference : 0;
+              const todoLen = userTotal > 0 ? (todo / userTotal) * circumference : 0;
+              const donePct = userTotal > 0 ? Math.round((done / userTotal) * 100) : 0;
+              const isSelected = selectedUserId === user.user_id;
+              const isHovered = hoveredUserId === user.user_id;
 
               return (
-                <div key={user.user_id} className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{user.full_name || user.email}</span>
-                      <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.2 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
+                <button
+                  key={user.user_id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedUserId((prev) => (prev === user.user_id ? null : user.user_id))
+                  }
+                  onMouseEnter={() => setHoveredUserId(user.user_id)}
+                  onMouseLeave={() => setHoveredUserId(null)}
+                  className={cn(
+                    "flex items-center gap-3.5 rounded-[2px] border p-3 text-left transition-all cursor-pointer",
+                    isSelected
+                      ? "border-[var(--brand-mark)] bg-[var(--brand-mark)]/5"
+                      : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--fg-muted)]",
+                  )}
+                >
+                  <div className="relative h-16 w-16 shrink-0">
+                    <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={radius}
+                        fill="none"
+                        stroke="var(--border)"
+                        strokeWidth="6"
+                      />
+                      {todoLen > 0 && (
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r={radius}
+                          fill="none"
+                          stroke="currentColor"
+                          className="text-[var(--fg-muted)]/40 transition-all duration-300"
+                          strokeWidth={isHovered || isSelected ? 7 : 6}
+                          strokeDasharray={`${todoLen} ${circumference}`}
+                          strokeDashoffset={-(doneLen + activeLen)}
+                        />
+                      )}
+                      {activeLen > 0 && (
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r={radius}
+                          fill="none"
+                          stroke="#f59e0b"
+                          className="transition-all duration-300"
+                          strokeWidth={isHovered || isSelected ? 7 : 6}
+                          strokeDasharray={`${activeLen} ${circumference}`}
+                          strokeDashoffset={-doneLen}
+                        />
+                      )}
+                      {doneLen > 0 && (
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r={radius}
+                          fill="none"
+                          stroke="#10b981"
+                          className="transition-all duration-300"
+                          strokeWidth={isHovered || isSelected ? 7 : 6}
+                          strokeDasharray={`${doneLen} ${circumference}`}
+                          strokeDashoffset={0}
+                        />
+                      )}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center font-mono">
+                      <span className="text-xs font-semibold tabular-nums">
+                        {isHovered ? `${donePct}%` : userTotal}
+                      </span>
+                      <span className="text-[8px] uppercase text-[var(--fg-muted)]">
+                        {isHovered ? "done" : "tasks"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold">
+                        {user.full_name || user.email}
+                      </span>
+                      <span className="shrink-0 rounded-[2px] border border-[var(--border)] px-1 py-0.2 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
                         {user.role}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 font-mono text-[10px] text-[var(--fg-muted)]">
-                      <span>{active} active</span>
-                      <span>·</span>
+                    <div className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[10px] text-[var(--fg-muted)]">
+                      <span className="text-amber-500">{active} active</span>
                       <span>{todo} queued</span>
-                      <span>·</span>
-                      <span>{done} done</span>
+                      <span className="text-emerald-500">{done} done</span>
                       {overdue > 0 && (
-                        <span className="text-[var(--brand-mark)]">· {overdue} overdue</span>
+                        <span className="text-[var(--brand-mark)]">{overdue} overdue</span>
                       )}
                     </div>
                   </div>
-
-                  <div className="flex h-2 w-full overflow-hidden rounded-[2px] bg-[var(--bg-subtle)] border border-[var(--border)]">
-                    {donePct > 0 && (
-                      <div
-                        className="bg-emerald-500"
-                        style={{ width: `${donePct}%` }}
-                        title={`${done} Done`}
-                      />
-                    )}
-                    {activePct > 0 && (
-                      <div
-                        className="bg-amber-500"
-                        style={{ width: `${activePct}%` }}
-                        title={`${active} In Progress / Review`}
-                      />
-                    )}
-                    {todoPct > 0 && (
-                      <div
-                        className="bg-[var(--fg-muted)]/40"
-                        style={{ width: `${todoPct}%` }}
-                        title={`${todo} Backlog / Todo`}
-                      />
-                    )}
-                  </div>
-                </div>
+                </button>
               );
             })}
           </div>
+
+          {selectedMemberRow && (
+            <div className="rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[11px] font-semibold">
+                  {selectedMemberRow.user.full_name || selectedMemberRow.user.email} — Assigned Issues ({selectedMemberIssues.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserId(null)}
+                  className="rounded-[2px] p-0.5 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {selectedMemberIssues.length === 0 ? (
+                <p className="text-xs text-[var(--fg-muted)]">No issues assigned.</p>
+              ) : (
+                <div className="max-h-48 divide-y divide-[var(--border)] overflow-y-auto">
+                  {selectedMemberIssues.map((iss) => (
+                    <button
+                      key={iss.id}
+                      type="button"
+                      onClick={() => onOpenIssue(iss)}
+                      className="flex w-full items-center justify-between gap-2 py-1.5 text-left text-xs hover:underline cursor-pointer"
+                    >
+                      <span className="truncate">
+                        <span className="mr-1.5 font-mono text-[10px] text-[var(--fg-muted)]">
+                          {projectKey}-{iss.sequence_id}
+                        </span>
+                        {iss.title}
+                      </span>
+                      <span className="shrink-0 rounded-[2px] border border-[var(--border)] px-1.5 py-0.5 font-mono text-[9px] uppercase text-[var(--fg-muted)]">
+                        {STATE_LABELS[iss.state]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Status Distribution & Nearest Milestones */}
