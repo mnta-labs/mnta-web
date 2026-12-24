@@ -109,7 +109,7 @@ export function ContentCalendar({
   const [editing, setEditing] = useState<ContentCalendarItemRow | null>(null);
   const [formTitle, setFormTitle] = useState("");
   const [formProjectId, setFormProjectId] = useState("");
-  const [formPlatform, setFormPlatform] = useState("instagram");
+  const [formPlatforms, setFormPlatforms] = useState<string[]>(["instagram"]);
   const [formFormat, setFormFormat] = useState("reel");
   const [formStatus, setFormStatus] = useState<ContentStatus>("idea");
   const [formDate, setFormDate] = useState(todayIso);
@@ -189,7 +189,7 @@ export function ContentCalendar({
     setEditing(null);
     setFormTitle("");
     setFormProjectId("");
-    setFormPlatform("instagram");
+    setFormPlatforms(["instagram"]);
     setFormFormat("reel");
     setFormStatus(defaultStatus);
     setFormDate(defaultDate);
@@ -207,7 +207,7 @@ export function ContentCalendar({
     setEditing(item);
     setFormTitle(item.title);
     setFormProjectId(item.project_id ?? "");
-    setFormPlatform(item.platform);
+    setFormPlatforms([item.platform]);
     setFormFormat(item.content_format);
     setFormStatus(item.status as ContentStatus);
     setFormDate(item.scheduled_date);
@@ -224,12 +224,17 @@ export function ContentCalendar({
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
+    if (formPlatforms.length === 0) {
+      setFeedback({ ok: false, text: "Select at least one platform." });
+      return;
+    }
     startTransition(async () => {
       const res = await upsertContentItemAction({
         id: editing?.id,
         project_id: formProjectId || null,
         title: formTitle,
-        platform: formPlatform,
+        platform: formPlatforms[0]!,
+        platforms: formPlatforms,
         content_format: formFormat,
         status: formStatus,
         scheduled_date: formDate,
@@ -753,19 +758,65 @@ export function ContentCalendar({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium">Platform</label>
-                  <select
-                    value={formPlatform}
-                    onChange={(e) => setFormPlatform(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    {PLATFORMS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-medium">
+                      Platforms ({formPlatforms.length} selected)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormPlatforms(["instagram", "tiktok", "youtube"]);
+                          setFormFormat("reel");
+                        }}
+                        className="rounded-[2px] border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--fg-muted)] hover:border-[var(--brand-mark)] hover:text-[var(--fg)] cursor-pointer"
+                      >
+                        IG + TikTok + YT Short
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormPlatforms(["x", "threads"]);
+                          setFormFormat("thread");
+                        }}
+                        className="rounded-[2px] border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--fg-muted)] hover:border-[var(--brand-mark)] hover:text-[var(--fg)] cursor-pointer"
+                      >
+                        X + Threads
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2">
+                    {PLATFORMS.map((p) => {
+                      const active = formPlatforms.includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setFormPlatforms((prev) =>
+                              active
+                                ? prev.length > 1
+                                  ? prev.filter((id) => id !== p.id)
+                                  : prev
+                                : [...prev, p.id],
+                            )
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-[2px] border px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                            active
+                              ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)] font-medium"
+                              : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]",
+                          )}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 font-mono text-[10px] text-[var(--fg-muted)]">
+                    Select multiple platforms to schedule/cross-post the same content simultaneously.
+                  </p>
                 </div>
 
                 <div>

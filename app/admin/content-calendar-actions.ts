@@ -14,20 +14,23 @@ const optionalHttpUrl = z
   .nullable()
   .optional();
 
+const platformEnum = z.enum([
+  "instagram",
+  "tiktok",
+  "youtube",
+  "linkedin",
+  "x",
+  "threads",
+  "discord",
+  "blog",
+]);
+
 const contentItemSchema = z.object({
   id: z.string().uuid().optional(),
   project_id: z.string().uuid().nullable().optional(),
   title: z.string().trim().min(1, "Title is required.").max(200),
-  platform: z.enum([
-    "instagram",
-    "tiktok",
-    "youtube",
-    "linkedin",
-    "x",
-    "threads",
-    "discord",
-    "blog",
-  ]),
+  platform: platformEnum,
+  platforms: z.array(platformEnum).min(1).max(8).optional(),
   content_format: z.enum([
     "reel",
     "carousel",
@@ -54,6 +57,7 @@ export async function upsertContentItemAction(payload: {
   project_id?: string | null;
   title: string;
   platform: string;
+  platforms?: string[];
   content_format: string;
   status: string;
   scheduled_date: string;
@@ -97,19 +101,44 @@ export async function upsertContentItemAction(payload: {
     updated_at: new Date().toISOString(),
   };
 
+  const selectedPlatforms = Array.from(
+    new Set(
+      parsed.data.platforms && parsed.data.platforms.length > 0
+        ? parsed.data.platforms
+        : [parsed.data.platform],
+    ),
+  );
+
   if (parsed.data.id) {
+    const [primaryPlatform, ...extraPlatforms] = selectedPlatforms;
     const { error } = await supabase
       .from("content_calendar_items")
-      .update(data)
+      .update({ ...data, platform: primaryPlatform ?? parsed.data.platform })
       .eq("id", parsed.data.id);
     if (error) return { ok: false, message: error.message };
+
+    if (extraPlatforms.length > 0) {
+      const { error: extraErr } = await supabase.from("content_calendar_items").insert(
+        extraPlatforms.map((p) => ({
+          ...data,
+          platform: p,
+          created_by: session.user.id,
+        })),
+      );
+      if (extraErr) return { ok: false, message: extraErr.message };
+    }
   } else {
-    const { error } = await supabase
-      .from("content_calendar_items")
-      .insert({ ...data, created_by: session.user.id });
+    const { error } = await supabase.from("content_calendar_items").insert(
+      selectedPlatforms.map((p) => ({
+        ...data,
+        platform: p,
+        created_by: session.user.id,
+      })),
+    );
     if (error) return { ok: false, message: error.message };
   }
 
+  const platformSummary = selectedPlatforms.join(", ");
   await logAuditEvent({
     actorId: session.user.id,
     actorEmail: session.email,
@@ -118,11 +147,20 @@ export async function upsertContentItemAction(payload: {
     action: parsed.data.id ? "content.updated" : "content.created",
     entityType: "content_calendar",
     entityId: parsed.data.id ?? null,
-    summary: `${parsed.data.id ? "Updated" : "Scheduled"} ${parsed.data.platform} content "${parsed.data.title}" (${parsed.data.scheduled_date})`,
+    summary: `${parsed.data.id ? "Updated" : "Scheduled"} [${platformSummary}] content "${parsed.data.title}" (${parsed.data.scheduled_date})`,
   });
 
   revalidatePath("/admin/content-calendar");
-  return { ok: true, message: parsed.data.id ? "Content updated." : "Content scheduled." };
+  return {
+    ok: true,
+    message: parsed.data.id
+      ? selectedPlatforms.length > 1
+        ? `Updated and cross-posted to ${selectedPlatforms.length} platforms.`
+        : "Content updated."
+      : selectedPlatforms.length > 1
+        ? `Scheduled across ${selectedPlatforms.length} platforms (${platformSummary}).`
+        : "Content scheduled.",
+  };
 }
 
 export async function updateContentStatusAction(
