@@ -154,6 +154,10 @@ export function ProjectEpicsView({
         priority: epic.priority,
         issue_type: "epic",
         assignee_ids: epic.assignee_ids ?? [],
+        milestone_id: epic.milestone_id,
+        deliverable_id: epic.deliverable_id,
+        release_id: epic.release_id,
+        estimate_minutes: epic.estimate_minutes ?? 0,
         due_date: epic.due_date,
         labels: nextLabels,
       });

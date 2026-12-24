@@ -149,20 +149,20 @@ type WorkspaceTab =
 const ISSUE_TYPE_LABELS: Record<IssueType, { label: string; badgeClass: string }> = {
   task: { label: "Task", badgeClass: "border-[var(--border)] text-[var(--fg-muted)]" },
   epic: {
-    label: "Planning",
-    badgeClass: "border-violet-500/50 bg-violet-500/10 text-violet-600 dark:text-violet-400",
+    label: "Epic",
+    badgeClass: "border-[var(--fg)]/40 bg-[var(--fg)]/5 text-[var(--fg)]",
   },
   incident: {
     label: "Incident",
-    badgeClass: "border-red-500/60 bg-red-500/10 text-red-600 dark:text-red-400",
+    badgeClass: "border-[var(--brand-mark)]/60 bg-[var(--brand-mark)]/10 text-[var(--brand-mark)]",
   },
   dev_request: {
     label: "Dev Req",
-    badgeClass: "border-sky-500/50 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+    badgeClass: "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg)]",
   },
   bug: {
     label: "Bug",
-    badgeClass: "border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    badgeClass: "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg)]",
   },
 };
 
@@ -176,11 +176,11 @@ const ISSUE_STATES: { id: IssueState; label: string; icon: React.ComponentType<{
 ];
 
 const PRIORITY_STYLES: Record<IssuePriority, string> = {
-  urgent: "border-red-500/60 text-red-600 dark:text-red-400 bg-red-500/5",
-  high: "border-orange-500/60 text-orange-600 dark:text-orange-400 bg-orange-500/5",
-  medium: "border-amber-500/60 text-amber-600 dark:text-amber-400 bg-amber-500/5",
-  low: "border-sky-500/50 text-sky-600 dark:text-sky-400 bg-sky-500/5",
-  none: "border-[var(--border)] text-[var(--fg-muted)]",
+  urgent: "border-[var(--brand-mark)]/60 text-[var(--brand-mark)] bg-[var(--brand-mark)]/5",
+  high: "border-[var(--fg)]/50 text-[var(--fg)] bg-[var(--fg)]/5",
+  medium: "border-[var(--border)] text-[var(--fg)]",
+  low: "border-[var(--border)] text-[var(--fg-muted)]",
+  none: "border-[var(--border)] text-[var(--fg-muted)]/70",
 };
 
 function getInitials(name: string): string {
@@ -948,7 +948,7 @@ return (
       <ProjectOverviewView
         project={project}
         projectKey={projectKey}
-        issues={initialIssues}
+        issues={effectiveIssues}
         workspaceUsers={workspaceUsers}
         milestones={milestones}
         fundingProgram={fundingProgram}
@@ -1063,130 +1063,109 @@ return (
                       )}
                       <div
                         draggable
-                      onDragStart={(e) => {
-                        setDraggedIssueId(issue.id);
-                        e.dataTransfer.setData("text/plain", issue.id);
-                        e.dataTransfer.effectAllowed = "move";
-                      }}
-                      onDragEnd={() => {
-                        setDraggedIssueId(null);
-                        setDragOverState(null);
-                      }}
-                      className={cn(
-                        "rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--brand-mark)] transition-all cursor-grab active:cursor-grabbing",
-                        draggedIssueId === issue.id && "opacity-50",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
-                          <GripVertical className="h-3 w-3 opacity-50" />
-                          {projectKey}-{issue.sequence_id}
-                        </span>
-                        <select
-                          aria-label="Move state"
-                          value={issue.state}
-                          disabled={isPending}
-                          onChange={(e) =>
-                            handleQuickStateChange(issue.id, e.target.value as IssueState)
-                          }
-                          className="h-6 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1 font-mono text-[10px]"
-                        >
-                          {ISSUE_STATES.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <button
-                        type="button"
                         onClick={() => openEditIssueModal(issue)}
-                        className="block w-full text-left text-xs font-medium leading-snug hover:underline cursor-pointer"
+                        onDragStart={(e) => {
+                          setDraggedIssueId(issue.id);
+                          e.dataTransfer.setData("text/plain", issue.id);
+                          e.dataTransfer.effectAllowed = "move";
+                        }}
+                        onDragEnd={() => {
+                          setDraggedIssueId(null);
+                          setDragOverState(null);
+                        }}
+                        className={cn(
+                          "group rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5 hover:border-[var(--fg)]/40 transition-colors cursor-pointer active:cursor-grabbing",
+                          draggedIssueId === issue.id && "opacity-50",
+                        )}
                       >
-                        {issue.title}
-                      </button>
+                        <p className="text-[13px] font-medium leading-snug text-[var(--fg)] group-hover:underline">
+                          {issue.title}
+                        </p>
 
-                      {(() => {
-                        const parentEpic = issue.parent_id ? epicMap.get(issue.parent_id) : null;
-                        if (!parentEpic) return null;
-                        const palette =
-                          EPIC_COLOR_PALETTE[getEpicColorKey(parentEpic)] ??
-                          EPIC_COLOR_PALETTE.violet!;
-                        return (
-                          <div
-                            className={cn(
-                              "inline-flex max-w-full items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] font-medium",
-                              palette.badge,
+                        {(issue.parent_id || milestone) && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {(() => {
+                              const parentEpic = issue.parent_id
+                                ? epicMap.get(issue.parent_id)
+                                : null;
+                              if (!parentEpic) return null;
+                              return (
+                                <span className="inline-flex max-w-full items-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-tight text-[var(--fg)]">
+                                  <span className="truncate">{parentEpic.title}</span>
+                                </span>
+                              );
+                            })()}
+                            {milestone && (
+                              <span className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--fg-muted)]">
+                                <Milestone className="h-2.5 w-2.5 shrink-0" />
+                                <span className="truncate">{milestone.title}</span>
+                              </span>
                             )}
-                          >
-                            <span className="truncate">{parentEpic.title}</span>
                           </div>
-                        );
-                      })()}
+                        )}
 
-                      {milestone && (
-                        <div className="inline-flex max-w-full items-center gap-1 rounded-[2px] border border-emerald-500/40 bg-emerald-500/5 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
-                          <Milestone className="h-2.5 w-2.5 shrink-0" />
-                          <span className="truncate">{milestone.title}</span>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span
-                            className={cn(
-                              "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-                              PRIORITY_STYLES[issue.priority],
-                            )}
-                          >
-                            {issue.priority}
-                          </span>
-                          {issue.issue_type !== "task" && (
-                            <span
-                              className={cn(
-                                "rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] uppercase",
-                                ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"].badgeClass,
-                              )}
-                            >
-                              {ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"].label}
-                            </span>
-                          )}
-                          {issue.story_points > 0 && (
-                            <span className="rounded-[2px] border border-[var(--border)] px-1 py-0.5 font-mono text-[10px] text-[var(--fg-muted)]">
-                              {issue.story_points}p
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {commentCount > 0 && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
-                              <MessageSquare className="h-3 w-3" />
-                              {commentCount}
+                              <GripVertical className="h-3 w-3 opacity-40" />
+                              {projectKey}-{issue.sequence_id}
                             </span>
-                          )}
-                          {assignees.length > 0 && (
-                            <div className="flex -space-x-1.5">
-                              {assignees.slice(0, 3).map((a) => (
-                                <span
-                                  key={a.user_id}
-                                  title={a.full_name || a.email}
-                                  className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
-                                >
-                                  {getInitials(a.full_name || a.email)}
-                                </span>
-                              ))}
-                              {assignees.length > 3 && (
-                                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[9px]">
-                                  +{assignees.length - 3}
-                                </span>
-                              )}
-                            </div>
-                          )}
+                            {issue.issue_type !== "task" && (
+                              <span
+                                className={cn(
+                                  "rounded-[2px] border px-1 py-0.2 font-mono text-[9px] uppercase",
+                                  ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"]
+                                    .badgeClass,
+                                )}
+                              >
+                                {ISSUE_TYPE_LABELS[(issue.issue_type as IssueType) || "task"].label}
+                              </span>
+                            )}
+                            {issue.priority !== "none" && (
+                              <span
+                                className={cn(
+                                  "rounded-[2px] border px-1 py-0.2 font-mono text-[9px] uppercase",
+                                  PRIORITY_STYLES[issue.priority],
+                                )}
+                              >
+                                {issue.priority}
+                              </span>
+                            )}
+                            {issue.story_points > 0 && (
+                              <span className="rounded-full border border-[var(--border)] bg-[var(--bg)] px-1.5 py-0.2 font-mono text-[9px] text-[var(--fg-muted)]">
+                                {issue.story_points}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {commentCount > 0 && (
+                              <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--fg-muted)]">
+                                <MessageSquare className="h-3 w-3" />
+                                {commentCount}
+                              </span>
+                            )}
+                            {assignees.length > 0 && (
+                              <div className="flex -space-x-1.5">
+                                {assignees.slice(0, 3).map((a) => (
+                                  <span
+                                    key={a.user_id}
+                                    title={a.full_name || a.email}
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg)] font-mono text-[9px] font-semibold"
+                                  >
+                                    {getInitials(a.full_name || a.email)}
+                                  </span>
+                                ))}
+                                {assignees.length > 3 && (
+                                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--bg-subtle)] font-mono text-[9px]">
+                                    +{assignees.length - 3}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
                     </div>
                   );
                 })}
@@ -2157,386 +2136,456 @@ return (
       </div>
     )}
 
-    {/* ISSUE CREATE / DETAIL MODAL */}
-    {modalOpen && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-        <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
-              {editingIssue
-                ? `${formIssueType === "epic" ? "EPIC · " : ""}${projectKey}-${editingIssue.sequence_id}`
-                : formIssueType === "epic"
-                  ? `New Epic in ${projectKey}`
-                  : `New Issue in ${projectKey}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+    {/* ISSUE CREATE / DETAIL MODAL (2-Column Monochrome Jira Layout) */}
+    {modalOpen && (() => {
+      const liveEditingIssue = editingIssue
+        ? effectiveIssues.find((i) => i.id === editingIssue.id) ?? editingIssue
+        : null;
 
-          <form onSubmit={handleSaveIssue} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium">
-                {formIssueType === "epic" ? "Epic Name" : "Title"}
-              </label>
-              <Input
-                required
-                value={formTitle}
-                onChange={(e) => setFormTitle(e.target.value)}
-                placeholder={
-                  formIssueType === "epic"
-                    ? "Epic / Top-level initiative title"
-                    : "Issue title"
-                }
-                className="mt-1.5"
-              />
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-5">
+          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[2px] border border-[var(--border)] bg-[var(--bg)]">
+            {/* Top Modal Breadcrumb Bar */}
+            <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3">
+              <div className="flex items-center gap-2 font-mono text-xs text-[var(--fg-muted)]">
+                <span>{projectKey}</span>
+                <span>/</span>
+                <span className="font-semibold text-[var(--fg)]">
+                  {liveEditingIssue
+                    ? `${formIssueType === "epic" ? "EPIC · " : ""}${projectKey}-${liveEditingIssue.sequence_id}`
+                    : formIssueType === "epic"
+                      ? "New Epic"
+                      : "New Issue"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {liveEditingIssue &&
+                  (isPmOrAdmin || liveEditingIssue.reporter_id === currentUser.id) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isPending}
+                      onClick={() => handleDeleteIssue(liveEditingIssue.id)}
+                    >
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                      Delete
+                    </Button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-[2px] p-1 text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer"
+                  aria-label="Close modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium">Description</label>
-              <Textarea
-                value={formDesc}
-                onChange={(e) => setFormDesc(e.target.value)}
-                placeholder="Acceptance criteria, notes, or links..."
-                className="mt-1.5"
-              />
-            </div>
+            {/* 2-Column Scrollable Body */}
+            <div className="grid flex-1 overflow-y-auto lg:grid-cols-12">
+              {/* Left Column: Title, Description, Jira Panels, Comments */}
+              <div className="space-y-6 p-5 sm:p-6 lg:col-span-7 lg:border-r lg:border-[var(--border)]">
+                <form id="jira-issue-form" onSubmit={handleSaveIssue} className="space-y-4">
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                      {formIssueType === "epic" ? "Epic Name" : "Summary"}
+                    </label>
+                    <Input
+                      required
+                      value={formTitle}
+                      onChange={(e) => setFormTitle(e.target.value)}
+                      placeholder={
+                        formIssueType === "epic"
+                          ? "Epic / Top-level initiative title"
+                          : "Issue summary"
+                      }
+                      className="mt-1.5 text-sm font-medium"
+                    />
+                  </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-medium">State</label>
-                <select
-                  value={formState}
-                  onChange={(e) => setFormState(e.target.value as IssueState)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  {ISSUE_STATES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <div>
+                    <label className="block font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                      Description
+                    </label>
+                    <Textarea
+                      rows={4}
+                      value={formDesc}
+                      onChange={(e) => setFormDesc(e.target.value)}
+                      placeholder="Acceptance criteria, technical notes, or links..."
+                      className="mt-1.5 text-xs"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium">Type</label>
-                <select
-                  value={formIssueType}
-                  onChange={(e) => setFormIssueType(e.target.value as IssueType)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="task">Task</option>
-                  <option value="epic">Top-level Planning (Epic)</option>
-                  <option value="dev_request">Development Request</option>
-                  <option value="bug">Bug Tracking</option>
-                  <option value="incident">Incident Response</option>
-                </select>
-              </div>
+                  <div className="flex justify-end">
+                    <Button type="submit" size="sm" disabled={isPending}>
+                      {isPending
+                        ? "Saving..."
+                        : liveEditingIssue
+                          ? formIssueType === "epic"
+                            ? "Save Epic"
+                            : "Save Changes"
+                          : formIssueType === "epic"
+                            ? "Create Epic"
+                            : "Create Issue"}
+                    </Button>
+                  </div>
+                </form>
 
-              {formIssueType === "incident" ? (
-                <div>
-                  <label className="block text-xs font-medium">Incident Severity</label>
-                  <select
-                    value={formSeverity}
-                    onChange={(e) => setFormSeverity(e.target.value as IncidentSeverity)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="sev1">SEV1 — Critical Outage</option>
-                    <option value="sev2">SEV2 — Major</option>
-                    <option value="sev3">SEV3 — Minor</option>
-                    <option value="sev4">SEV4 — Low</option>
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-medium">Story Points</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={formStoryPoints}
-                    onChange={(e) => setFormStoryPoints(Number(e.target.value) || 0)}
-                    className="mt-1.5 h-9 text-xs"
+                {liveEditingIssue && (
+                  <IssueJiraPanels
+                    issue={liveEditingIssue}
+                    projectId={project.id}
+                    projectSlug={project.slug}
+                    projectKey={projectKey}
+                    allIssues={effectiveIssues}
+                    issueLinks={initialIssueLinks}
+                    worklogs={initialWorklogs}
+                    history={initialHistory}
+                    attachments={initialAttachments}
+                    workspaceUsers={workspaceUsers}
+                    r2Enabled={r2Enabled}
+                    onOpenIssue={openEditIssueModal}
+                    onAddSubtask={(parentId) => openNewIssueModal("todo", "task", null, parentId)}
+                    onFeedback={setFeedback}
                   />
-                </div>
-              )}
+                )}
 
-              {formIssueType !== "epic" && (
-                <div>
-                  <label className="block text-xs font-medium">Scrum Sprint</label>
-                  <select
-                    value={formSprintId}
-                    onChange={(e) => setFormSprintId(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="">— Backlog / No Sprint —</option>
-                    {initialSprints.map((sp) => (
-                      <option key={sp.id} value={sp.id}>
-                        {sp.name} ({sp.status})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                {liveEditingIssue && (
+                  <div className="border-t border-[var(--border)] pt-4 space-y-3">
+                    <h3 className="font-mono text-[10px] uppercase tracking-wider text-[var(--fg-muted)]">
+                      Comments ({issueComments.length})
+                    </h3>
 
-              <div>
-                <label className="block text-xs font-medium">Priority</label>
-                <select
-                  value={formPriority}
-                  onChange={(e) => setFormPriority(e.target.value as IssuePriority)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="none">None</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                  <option value="urgent">Urgent</option>
-                </select>
+                    <div className="max-h-48 space-y-2 overflow-y-auto">
+                      {issueComments.map((c) => {
+                        const author = userMap.get(c.author_id);
+                        return (
+                          <div
+                            key={c.id}
+                            className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs"
+                          >
+                            <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
+                              <span className="font-medium text-[var(--fg)]">
+                                {author?.full_name || author?.email || "Member"}
+                              </span>
+                              <span className="font-mono">{formatDateEn(c.created_at)}</span>
+                            </div>
+                            <p className="mt-1 whitespace-pre-line">{c.body}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <form onSubmit={handleAddComment} className="flex gap-2">
+                      <Input
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        placeholder="Add a comment..."
+                        className="h-9 text-xs"
+                      />
+                      <Button type="submit" size="sm" disabled={isPending || !commentText.trim()}>
+                        <Send className="h-3.5 w-3.5" />
+                      </Button>
+                    </form>
+                  </div>
+                )}
               </div>
 
-              <div className="sm:col-span-3">
-                <label className="block text-xs font-medium">
-                  Assignees ({formAssignees.length} selected)
-                </label>
-                <div className="mt-1.5 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2">
-                  {workspaceUsers.map((u) => {
-                    const checked = formAssignees.includes(u.user_id);
-                    return (
-                      <button
-                        key={u.user_id}
-                        type="button"
-                        onClick={() =>
-                          setFormAssignees((prev) =>
-                            checked
-                              ? prev.filter((id) => id !== u.user_id)
-                              : [...prev, u.user_id],
-                          )
-                        }
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-xs cursor-pointer transition-colors",
-                          checked
-                            ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
-                            : "border-[var(--border)] bg-[var(--bg)] text-[var(--fg-muted)] hover:border-[var(--brand-mark)]",
-                        )}
-                      >
-                        <span>{u.full_name || u.email}</span>
-                        <span className="font-mono text-[9px] uppercase opacity-70">
-                          {u.role}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Right Column: Structured Jira Details Sidebar */}
+              <div className="space-y-4 bg-[var(--surface)] p-5 sm:p-6 lg:col-span-5">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-[var(--fg-muted)]">
+                  Details
+                </p>
 
-              <div>
-                <label className="block text-xs font-medium">GitHub Issue / PR URL</label>
-                <Input
-                  type="url"
-                  value={formGithubUrl}
-                  onChange={(e) => setFormGithubUrl(e.target.value)}
-                  placeholder="https://github.com/owner/repo/issues/1"
-                  className="mt-1.5 h-9 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Due Date</label>
-                <Input
-                  type="date"
-                  value={formDueDate}
-                  onChange={(e) => setFormDueDate(e.target.value)}
-                  className="mt-1.5 h-9 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Funding Milestone</label>
-                <select
-                  value={formMilestone}
-                  onChange={(e) => setFormMilestone(e.target.value)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="">— None —</option>
-                  {milestones.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Funding Deliverable</label>
-                <select
-                  value={formDeliverable}
-                  onChange={(e) => setFormDeliverable(e.target.value)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="">— None —</option>
-                  {deliverables.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {formIssueType !== "epic" && (
-                <div>
-                  <label className="block text-xs font-medium">Parent / Epic</label>
-                  <select
-                    value={formParentId}
-                    onChange={(e) => setFormParentId(e.target.value)}
-                    className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                  >
-                    <option value="">— None —</option>
-                    {effectiveIssues
-                      .filter((i) => i.id !== editingIssue?.id)
-                      .map((i) => (
-                        <option key={i.id} value={i.id}>
-                          {projectKey}-{i.sequence_id}: {i.title}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Status
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formState}
+                      onChange={(e) => setFormState(e.target.value as IssueState)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                    >
+                      {ISSUE_STATES.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
                         </option>
                       ))}
-                  </select>
-                </div>
-              )}
+                    </select>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium">Release / Fix Version</label>
-                <select
-                  value={formReleaseId}
-                  onChange={(e) => setFormReleaseId(e.target.value)}
-                  className="mt-1.5 flex h-9 w-full rounded-[2px] border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs"
-                >
-                  <option value="">— None —</option>
-                  {initialReleases.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({r.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium">Estimate (minutes)</label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100000}
-                  value={formEstimateMinutes}
-                  onChange={(e) => setFormEstimateMinutes(Number(e.target.value) || 0)}
-                  className="mt-1.5 h-9 text-xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium">Labels (comma separated)</label>
-              <Input
-                value={formLabels}
-                onChange={(e) => setFormLabels(e.target.value)}
-                placeholder="gameplay, shader, bug"
-                className="mt-1.5 h-9 text-xs"
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              {editingIssue &&
-                (isPmOrAdmin || editingIssue.reporter_id === currentUser.id) ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isPending}
-                  onClick={() => handleDeleteIssue(editingIssue.id)}
-                >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                  Delete
-                </Button>
-              ) : (
-                <div />
-              )}
-              <Button type="submit" disabled={isPending}>
-                {isPending
-                  ? "Saving..."
-                  : editingIssue
-                    ? formIssueType === "epic"
-                      ? "Save Epic"
-                      : "Save Issue"
-                    : formIssueType === "epic"
-                      ? "Create Epic"
-                      : "Create Issue"}
-              </Button>
-            </div>
-          </form>
-
-          {/* Jira Sub-tasks, Dependencies, Worklogs, Attachments, History */}
-          {editingIssue && (
-            <IssueJiraPanels
-              issue={editingIssue}
-              projectId={project.id}
-              projectSlug={project.slug}
-              projectKey={projectKey}
-              allIssues={effectiveIssues}
-              issueLinks={initialIssueLinks}
-              worklogs={initialWorklogs}
-              history={initialHistory}
-              attachments={initialAttachments}
-              workspaceUsers={workspaceUsers}
-              r2Enabled={r2Enabled}
-              onOpenIssue={openEditIssueModal}
-              onAddSubtask={(parentId) => openNewIssueModal("todo", "task", null, parentId)}
-              onFeedback={setFeedback}
-            />
-          )}
-
-          {/* Comments Thread */}
-          {editingIssue && (
-            <div className="border-t border-[var(--border)] pt-4 space-y-3">
-              <h3 className="font-mono text-xs uppercase tracking-wider text-[var(--fg-muted)]">
-                Activity &amp; Comments ({issueComments.length})
-              </h3>
-
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {issueComments.map((c) => {
-                  const author = userMap.get(c.author_id);
-                  return (
-                    <div
-                      key={c.id}
-                      className="rounded-[2px] border border-[var(--border)] bg-[var(--surface)] p-2.5 text-xs"
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Type
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formIssueType}
+                      onChange={(e) => setFormIssueType(e.target.value as IssueType)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
                     >
-                      <div className="flex items-center justify-between text-[11px] text-[var(--fg-muted)]">
-                        <span className="font-medium text-[var(--fg)]">
-                          {author?.full_name || author?.email || "Member"}
-                        </span>
-                        <span className="font-mono">{formatDateEn(c.created_at)}</span>
-                      </div>
-                      <p className="mt-1 whitespace-pre-line">{c.body}</p>
-                    </div>
-                  );
-                })}
-              </div>
+                      <option value="task">Task</option>
+                      <option value="epic">Epic</option>
+                      <option value="dev_request">Dev Request</option>
+                      <option value="bug">Bug</option>
+                      <option value="incident">Incident</option>
+                    </select>
+                  </div>
 
-              <form onSubmit={handleAddComment} className="flex gap-2">
-                <Input
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Write a comment..."
-                  className="h-9 text-xs"
-                />
-                <Button type="submit" size="sm" disabled={isPending || !commentText.trim()}>
-                  <Send className="h-3.5 w-3.5" />
-                </Button>
-              </form>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Priority
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formPriority}
+                      onChange={(e) => setFormPriority(e.target.value as IssuePriority)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                    >
+                      <option value="none">None</option>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </select>
+                  </div>
+
+                  {formIssueType === "incident" ? (
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                        Severity
+                      </label>
+                      <select
+                        form="jira-issue-form"
+                        value={formSeverity}
+                        onChange={(e) => setFormSeverity(e.target.value as IncidentSeverity)}
+                        className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                      >
+                        <option value="sev1">SEV1</option>
+                        <option value="sev2">SEV2</option>
+                        <option value="sev3">SEV3</option>
+                        <option value="sev4">SEV4</option>
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                        Story Points
+                      </label>
+                      <Input
+                        form="jira-issue-form"
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={formStoryPoints}
+                        onChange={(e) => setFormStoryPoints(Number(e.target.value) || 0)}
+                        className="mt-1 h-8 text-xs"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Estimate (mins)
+                    </label>
+                    <Input
+                      form="jira-issue-form"
+                      type="number"
+                      min={0}
+                      max={100000}
+                      value={formEstimateMinutes}
+                      onChange={(e) => setFormEstimateMinutes(Number(e.target.value) || 0)}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Due Date
+                    </label>
+                    <Input
+                      form="jira-issue-form"
+                      type="date"
+                      value={formDueDate}
+                      onChange={(e) => setFormDueDate(e.target.value)}
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                    Assignees ({formAssignees.length})
+                  </label>
+                  <div className="mt-1 flex flex-wrap gap-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg)] p-2">
+                    {workspaceUsers.map((u) => {
+                      const checked = formAssignees.includes(u.user_id);
+                      return (
+                        <button
+                          key={u.user_id}
+                          type="button"
+                          onClick={() =>
+                            setFormAssignees((prev) =>
+                              checked
+                                ? prev.filter((id) => id !== u.user_id)
+                                : [...prev, u.user_id],
+                            )
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-[2px] border px-2 py-0.5 text-[11px] cursor-pointer transition-colors",
+                            checked
+                              ? "border-[var(--fg)] bg-[var(--fg)] text-[var(--bg)]"
+                              : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:border-[var(--fg)]/40",
+                          )}
+                        >
+                          <span>{u.full_name || u.email}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {formIssueType !== "epic" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                        Sprint
+                      </label>
+                      <select
+                        form="jira-issue-form"
+                        value={formSprintId}
+                        onChange={(e) => setFormSprintId(e.target.value)}
+                        className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                      >
+                        <option value="">Backlog</option>
+                        {initialSprints.map((sp) => (
+                          <option key={sp.id} value={sp.id}>
+                            {sp.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                        Parent / Epic
+                      </label>
+                      <select
+                        form="jira-issue-form"
+                        value={formParentId}
+                        onChange={(e) => setFormParentId(e.target.value)}
+                        className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                      >
+                        <option value="">None</option>
+                        {effectiveIssues
+                          .filter((i) => i.id !== liveEditingIssue?.id)
+                          .map((i) => (
+                            <option key={i.id} value={i.id}>
+                              {projectKey}-{i.sequence_id}: {i.title}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Release / Version
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formReleaseId}
+                      onChange={(e) => setFormReleaseId(e.target.value)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                    >
+                      <option value="">None</option>
+                      {initialReleases.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Labels
+                    </label>
+                    <Input
+                      form="jira-issue-form"
+                      value={formLabels}
+                      onChange={(e) => setFormLabels(e.target.value)}
+                      placeholder="gameplay, ui"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Milestone
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formMilestone}
+                      onChange={(e) => setFormMilestone(e.target.value)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                    >
+                      <option value="">None</option>
+                      {milestones.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                      Deliverable
+                    </label>
+                    <select
+                      form="jira-issue-form"
+                      value={formDeliverable}
+                      onChange={(e) => setFormDeliverable(e.target.value)}
+                      className="mt-1 flex h-8 w-full rounded-[2px] border border-[var(--border)] bg-[var(--bg)] px-2 text-xs"
+                    >
+                      <option value="">None</option>
+                      {deliverables.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--fg-muted)]">
+                    GitHub Issue / PR URL
+                  </label>
+                  <Input
+                    form="jira-issue-form"
+                    type="url"
+                    value={formGithubUrl}
+                    onChange={(e) => setFormGithubUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo/issues/1"
+                    className="mt-1 h-8 text-xs"
+                  />
+                </div>
+              </div>
             </div>
-          )}
+          </div>
         </div>
-      </div>
-    )}
+      );
+    })()}
   </div>
 );
 }

@@ -476,5 +476,6 @@ export async function bulkUpdateIssuesAction(input: {
   );
 
   revalidatePath(`/admin/workspace/${input.projectSlug}`);
+  revalidatePath("/admin/workspace");
   return { ok: true, message: `Updated ${input.issueIds.length} issues.` };
 }
