@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
+  Megaphone,
   Menu,
   Settings,
   ShieldCheck,
@@ -85,6 +86,12 @@ const WORKSPACE_NAV: NavItem[] = [
     href: "/admin/content-calendar",
     label: "Content Calendar",
     icon: CalendarDays,
+    roles: ["admin", "pm", "member"],
+  },
+  {
+    href: "/admin/meetings",
+    label: "Meetings",
+    icon: Megaphone,
     roles: ["admin", "pm", "member"],
   },
 ];

@@ -823,6 +823,57 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_meetings: {
+        Row: {
+          agenda: string;
+          attendee_ids: string[];
+          category: string;
+          created_at: string;
+          created_by: string | null;
+          discord_channel: string;
+          discord_link: string | null;
+          duration_minutes: number;
+          email_sent_count: number;
+          id: string;
+          meeting_date: string;
+          project_id: string | null;
+          start_time: string;
+          title: string;
+        };
+        Insert: {
+          agenda?: string;
+          attendee_ids?: string[];
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          discord_channel?: string;
+          discord_link?: string | null;
+          duration_minutes?: number;
+          email_sent_count?: number;
+          id?: string;
+          meeting_date: string;
+          project_id?: string | null;
+          start_time?: string;
+          title: string;
+        };
+        Update: {
+          agenda?: string;
+          attendee_ids?: string[];
+          category?: string;
+          created_at?: string;
+          created_by?: string | null;
+          discord_channel?: string;
+          discord_link?: string | null;
+          duration_minutes?: number;
+          email_sent_count?: number;
+          id?: string;
+          meeting_date?: string;
+          project_id?: string | null;
+          start_time?: string;
+          title?: string;
+        };
+        Relationships: [];
+      };
       project_whiteboards: {
         Row: {
           project_id: string;

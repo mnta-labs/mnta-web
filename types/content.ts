@@ -120,6 +120,8 @@ export type IssueType = "task" | "epic" | "incident" | "dev_request" | "bug";
 export type IncidentSeverity = "sev1" | "sev2" | "sev3" | "sev4";
 export type ContentCalendarItemRow =
   Database["public"]["Tables"]["content_calendar_items"]["Row"];
+export type WorkspaceMeetingRow =
+  Database["public"]["Tables"]["workspace_meetings"]["Row"];
 export type ProjectReleaseRow = Database["public"]["Tables"]["project_releases"]["Row"];
 export type IssueLinkRow = Database["public"]["Tables"]["issue_links"]["Row"];
 export type IssueWorklogRow = Database["public"]["Tables"]["issue_worklogs"]["Row"];
